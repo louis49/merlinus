@@ -7,6 +7,7 @@ package app
 
 import (
 	"bytes"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -403,6 +404,167 @@ func TestPublierEditionsRepareAAC(t *testing.T) {
 	}
 	if !bytes.Equal(b.fichiers[pH1+".aac"], aacH1) {
 		t.Error(".aac reference efface par la publication")
+	}
+}
+
+// Reparation generalisee : apres une synchro de l'app officielle (playlist
+// repoussee sans les contenus Merlinus, puis clean_sd qui efface les medias
+// orphelins), la publication suivante (declenchee ici par un simple
+// renommage, l'arbre de travail perime portant encore les contenus) retrouve
+// les noeuds dans l'arbre ET renvoie leurs medias depuis les sources locales
+// (bibliotheque, puis cache d'affichage pour la photo de categorie pose via
+// l'editeur IHM). Le marqueur de passe complete est pose ; une seconde
+// publication (playlist inchangee) ne renvoie plus rien.
+// uuids propres a ce test : la bibliotheque est globale au paquet, utiliser
+// les pH1/pH2/pCat partages polluerait ExtensionAudio pour les autres tests.
+const (
+	rCat = "b0000000-0000-4000-8000-000000000001"
+	rH1  = "b0000000-0000-4000-8000-000000000002"
+	rH2  = "b0000000-0000-4000-8000-000000000003"
+	rFav = "b0000000-0000-4000-8000-000000000005"
+)
+
+func TestPublierEditionsRepareMedias(t *testing.T) {
+	mac := boiteVierge(t, "02:00:00:00:5c:07")
+	b := nouvelleFausseBoite(t)
+
+	// Etat initial : la boite porte arbreReel et tous ses medias ; Merlinus a
+	// l'arbre en cache et les medias en bibliotheque, SAUF la photo de
+	// categorie qui ne vit que dans le cache d'affichage (posee via _img).
+	arbreInitial := []*playlist.Node{
+		{UUID: rCat, Title: "Cat", Children: []*playlist.Node{{UUID: rH1, Title: "H1"}, {UUID: rH2, Title: "H2"}}},
+		{UUID: rFav, Title: "Merlin_favorite", Favorite: 1, Children: []*playlist.Node{}},
+	}
+	b.poserPlaylist(arbreInitial)
+	for _, u := range []string{rCat, rH1, rH2, rFav} {
+		b.fichiers[u+".jpg"] = contenu("j"+u, 500)
+	}
+	b.fichiers[rH1+".mp3"] = contenu("m1", 3000)
+	b.fichiers[rH2+".mp3"] = contenu("m2", 3000)
+	cache, err := json.Marshal(arbreInitial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, d := range map[string][]byte{
+		ficArbre(mac):                   cache,
+		library.CheminAudio(rH1, "mp3"): contenu("m1", 3000),
+		library.CheminAudio(rH2, "mp3"): contenu("m2", 3000),
+		library.CheminIllustration(rH1): contenu("j"+rH1, 500),
+		library.CheminIllustration(rH2): contenu("j"+rH2, 500),
+		cheminAffichage(mac, rCat):      contenu("j"+rCat, 500),
+	} {
+		if err := store.Save(rel, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Synchro de l'app officielle : playlist repoussee sans la categorie (donc
+	// sans H1/H2), puis clean_sd qui efface les medias orphelins. rFav.jpg,
+	// reference, survit au clean_sd ; on l'efface a la main pour verifier qu'un
+	// noeud SANS source locale n'est ni renvoye ni bloquant.
+	b.poserPlaylist([]*playlist.Node{{UUID: rFav, Title: "Merlin_favorite", Favorite: 1, Children: []*playlist.Node{}}})
+	b.nettoyer()
+	delete(b.fichiers, rFav+".jpg")
+	for _, nom := range []string{rCat + ".jpg", rH1 + ".mp3", rH1 + ".jpg", rH2 + ".mp3", rH2 + ".jpg"} {
+		if _, ok := b.fichiers[nom]; ok {
+			t.Fatalf("clean_sd simule a laisse %s", nom)
+		}
+	}
+
+	// Publication declenchee par un renommage : le travail perime porte encore
+	// Cat[H1,H2]. Passe complete attendue (marqueur absent + diff de playlist).
+	travail := `[{"uuid":"` + rCat + `","title":"Cat renommee","child":[
+		{"uuid":"` + rH1 + `","title":"H1"},{"uuid":"` + rH2 + `","title":"H2"}]}]`
+	if err := store.Save(ficTravail(mac), []byte(travail)); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewApp().publierEditions(b.connecter(), mac); err != nil {
+		t.Fatal(err)
+	}
+
+	// Medias renvoyes depuis les sources locales, AVANT l'arbre.
+	for nom, want := range map[string][]byte{
+		rH1 + ".mp3":  contenu("m1", 3000),
+		rH2 + ".mp3":  contenu("m2", 3000),
+		rH1 + ".jpg":  contenu("j"+rH1, 500),
+		rH2 + ".jpg":  contenu("j"+rH2, 500),
+		rCat + ".jpg": contenu("j"+rCat, 500), // depuis le cache d'affichage
+	} {
+		if got := b.fichiers[nom]; !bytes.Equal(got, want) {
+			t.Errorf("%s non repare (ou different)", nom)
+		}
+		if i, k := indice(b.operations(""), "upload "+nom), indice(b.operations(""), "upload pl_enc.bin"); i < 0 || i > k {
+			t.Errorf("%s non renvoye avant l'arbre", nom)
+		}
+	}
+	// rFav.jpg : absent de la boite et SANS source locale -> pas renvoye, et la
+	// publication n'echoue pas pour autant.
+	if slices.Contains(b.operations("upload "), "upload "+rFav+".jpg") {
+		t.Error("jpg sans source locale renvoye")
+	}
+	// Arbre adopte : Cat renommee avec H1,H2, favori conserve.
+	if f := playlist.Feuilles(b.arbreAdopte()); !f[rH1] || !f[rH2] {
+		t.Errorf("feuilles adoptees = %v", f)
+	}
+	if playlist.CompterFavoris(b.arbreAdopte()) != 1 {
+		t.Error("favori perdu")
+	}
+	if !verificationMediasFaite(mac) {
+		t.Error("marqueur de passe complete absent")
+	}
+
+	// Seconde publication (autre renommage) : playlist identique au cache et
+	// marqueur present -> passe legere seulement (les .aac, absents ici) :
+	// seul l'arbre part.
+	b.journal = nil
+	travail2 := `[{"uuid":"` + rCat + `","title":"Cat bis","child":[
+		{"uuid":"` + rH1 + `","title":"H1"},{"uuid":"` + rH2 + `","title":"H2"}]}]`
+	if err := store.Save(ficTravail(mac), []byte(travail2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewApp().publierEditions(b.connecter(), mac); err != nil {
+		t.Fatal(err)
+	}
+	if ups := b.operations("upload "); len(ups) != 1 || ups[0] != "upload pl_enc.bin" {
+		t.Errorf("seconde publication : uploads = %v, attendu le seul arbre", ups)
+	}
+
+	// Troisieme publication : nouvelle synchro externe (clean_sd) alors que le
+	// marqueur est DEJA present, mais op31 echoue en cours de passe complete.
+	// La publication aboutit et met a jour le cache d'arbre, mais le marqueur
+	// perime doit etre retire pour que la publication suivante reprenne la
+	// reparation meme avec une playlist identique au cache.
+	b.poserPlaylist([]*playlist.Node{{UUID: rFav, Title: "Merlin_favorite", Favorite: 1, Children: []*playlist.Node{}}})
+	b.nettoyer()
+	b.echecExist[rH1+".mp3"] = true
+	travail3 := `[{"uuid":"` + rCat + `","title":"Cat ter","child":[
+		{"uuid":"` + rH1 + `","title":"H1"},{"uuid":"` + rH2 + `","title":"H2"}]}]`
+	if err := store.Save(ficTravail(mac), []byte(travail3)); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewApp().publierEditions(b.connecter(), mac); err != nil {
+		t.Fatal(err)
+	}
+	if verificationMediasFaite(mac) {
+		t.Error("marqueur de passe complete conserve malgre une verification interrompue")
+	}
+	if _, ok := b.fichiers[rH2+".mp3"]; ok {
+		t.Fatalf("%s aurait du rester absent apres interruption sur %s", rH2+".mp3", rH1+".mp3")
+	}
+
+	// Quatrieme publication (sans modification externe) : l'absence du marqueur
+	// declenche la passe complete de rattrapage et renvoie les medias manquants.
+	delete(b.echecExist, rH1+".mp3")
+	if err := NewApp().publierEditions(b.connecter(), mac); err != nil {
+		t.Fatal(err)
+	}
+	for _, nom := range []string{rH1 + ".mp3", rH2 + ".mp3", rH2 + ".jpg"} {
+		if _, ok := b.fichiers[nom]; !ok {
+			t.Errorf("%s non repare au rattrapage", nom)
+		}
+	}
+	if !verificationMediasFaite(mac) {
+		t.Error("marqueur de passe complete absent apres rattrapage reussi")
 	}
 }
 
