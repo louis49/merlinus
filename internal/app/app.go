@@ -1664,12 +1664,7 @@ func (a *App) lireBoite(c *device.Client) bool {
 		return false
 	}
 
-	// Firmware en toute premiere lecture (op5) : avant la 2.1.23, la playlist
-	// n'est pas lisible par Merlinus. Le verdict n'est applique qu'apres la MAC,
-	// et seulement a une boite nouvelle (une boite deja connue est ignoree).
-	firmware, errFirmware := controlerFirmware(c)
-
-	// MAC ensuite : si la boite est DEJA connue, on n'emet rien et on ne lit rien.
+	// MAC d'abord : si la boite est DEJA connue, on n'emet rien et on ne lit rien.
 	// La veille continue simplement d'attendre une NOUVELLE boite (l'utilisateur
 	// reste sur l'ecran d'attente, sans message ni bouton).
 	// Sans MAC, pas d'association : la MAC est la cle du registre, la cle de
@@ -1687,6 +1682,10 @@ func (a *App) lireBoite(c *device.Client) bool {
 	}
 
 	a.emit(evtConnectee)
+	// Firmware (op5) sur une boite nouvelle seulement : pour une lignee < 2.1.23
+	// (ex. 1.3.18), controlerFirmware verifie pl_enc.bin ; inutile de le faire a
+	// chaque tour de veille sur une boite deja connue.
+	firmware, errFirmware := controlerFirmware(c)
 	if errFirmware != nil {
 		log.Printf("association %s refusee : %v", pret.MAC, errFirmware)
 		a.emit(evtErreur, errFirmware.Error())
