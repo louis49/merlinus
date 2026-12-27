@@ -954,9 +954,11 @@ func choisirPlaylist(lire func(string) ([]byte, error), existe func(string) (boo
 // PublierEditions relit l'arbre reel (base anti-wipe + champs authentiques),
 // applique par-dessus les editions de l'arbre de travail (renommages, ordre,
 // deplacements de series, categories creees), televerse medias et illustrations
-// nouveaux (et les .aac que la boite a perdus), puis publie l'arbre complet :
+// nouveaux, verifie et repare les medias que la boite a perdus (menageboite.go :
+// .aac a chaque publication, passe complete une premiere fois par boite puis a
+// chaque modification externe detectee), puis publie l'arbre complet :
 // pl_enc.bin, adoption par check_playlist.cmd, puis menage des seuls noeuds
-// retires (menageboite.go ; pas de clean_sd.cmd, BUGS.md B2). En l'absence
+// retires (pas de clean_sd.cmd, BUGS.md B2). En l'absence
 // d'editions, elle republie l'arbre a l'identique.
 func (a *App) PublierEditions(mac string) error {
 	debut := time.Now()
@@ -1082,32 +1084,63 @@ func (a *App) publierEditions(c *device.Client, mac string) error {
 			return errIHM("err_contenu_incomplet", "nom", nomNoeud(u))
 		}
 	}
-	// Reparation (BUGS.md B2) : les .aac de l'arbre effaces par un clean_sd
-	// anterieur (Merlinus avant ce correctif, ou l'app officielle) sont
-	// renvoyes depuis la bibliotheque. Presence seule (op31 sans sha : rapide).
-	// Non bloquant : sans reponse fiable, on publie sans reparer.
+	// Verification et reparation des medias (BUGS.md B2, generalisee) : ceux de
+	// l'arbre publie que la boite n'a plus (effaces par un clean_sd anterieur,
+	// de Merlinus avant ce correctif ou de l'app officielle) sont renvoyes depuis
+	// leur source locale. Presence seule (op31). Non bloquant : sans reponse
+	// fiable, on publie sans reparer.
+	//
+	// Cout : op31 demande le sha (withSha=1), donc la boite HACHE chaque fichier
+	// verifie. D'ou le partage en deux passes (cf. mediasAVerifier) :
+	//   - a chaque publication, les seuls .aac (rarissimes) : clean_sd les
+	//     efface meme references (B2), sans changer la playlist, donc sans diff
+	//     detectable, il faut donc les verifier toujours ;
+	//   - en passe COMPLETE, .mp3 et .jpg : ces fichiers ne sont effaces qu'en
+	//     orphelins (noeud sorti de la playlist), cas que le diff de playlist
+	//     detecte. La passe complete est declenchee une premiere fois par boite
+	//     (marqueur absent), puis a chaque modification externe detectee :
+	//     sinon son cout serait paye a chaque publication.
+	complet := !verificationMediasFaite(mac) || boiteModifieeExternement(mac, reel)
+	sourceJPG := func(u string) string {
+		if store.Has(library.CheminIllustration(u)) {
+			return library.CheminIllustration(u) // bibliotheque : source de verite des medias
+		}
+		// Repli sur le cache d'affichage (miroir de ce que la boite affichait) :
+		// les illustrations posees par l'editeur de l'IHM (_img) n'y vivent que la.
+		if store.Has(cheminAffichage(mac, u)) {
+			return cheminAffichage(mac, u)
+		}
+		return ""
+	}
+	c.SetTimeout(60 * time.Second) // la boite hache chaque fichier verifie (op31)
 	aReparer := map[string]bool{}
-	for _, u := range aacAVerifier(publie, nouveaux) {
-		nom := u + ".aac"
-		present, _, err := c.IsFileExist(nom, nil)
+	interrompu := false
+	for _, m := range mediasAVerifier(publie, nouveaux, couverts, complet, sourceJPG) {
+		present, _, err := c.IsFileExist(m.nom, nil)
 		if err != nil {
-			log.Printf("publication %s : verification des .aac interrompue (%v)", mac, err)
+			log.Printf("publication %s : verification des medias interrompue (%v)", mac, err)
+			interrompu = true
 			break
 		}
 		if present {
 			continue
 		}
-		ta, e := store.Size(library.CheminAudio(u, "aac"))
+		ta, e := store.Size(m.source)
 		if e != nil {
-			log.Printf("publication %s : %s absent de la boite et de la bibliotheque (%s)", mac, nom, nomNoeud(u))
+			log.Printf("publication %s : %s absent de la boite et de sa source locale (%s)", mac, m.nom, nomNoeud(m.uuid))
 			continue
 		}
-		envois = append(envois, envoi{nom: nom, source: library.CheminAudio(u, "aac"), taille: ta, histoire: true})
-		aReparer[nom] = true
+		ev := envoi{nom: m.nom, source: m.source, taille: ta, histoire: m.histoire}
+		if !m.histoire {
+			ev.cacheImg = m.uuid // l'envoi rafraichit le miroir d'affichage
+		}
+		envois = append(envois, ev)
+		aReparer[m.nom] = true
 	}
 	if len(aReparer) > 0 {
-		log.Printf("publication %s : %d .aac absent(s) de la boite, renvoye(s)", mac, len(aReparer))
+		log.Printf("publication %s : %d media(s) absent(s) de la boite, renvoye(s)", mac, len(aReparer))
 	}
+	verificationComplete := complet && !interrompu
 	envois = append(envois, envoi{nom: nomPlaylist, data: plEnc, taille: int64(len(plEnc))})
 
 	var total int64
@@ -1194,7 +1227,7 @@ func (a *App) publierEditions(c *device.Client, mac string) error {
 			}
 			data = d
 		}
-		if e.nom != nomPlaylist && verifReprise {
+		if e.nom != nomPlaylist && verifReprise && !aReparer[e.nom] {
 			sum := sha256.Sum256(data)
 			present, identique, err := c.IsFileExist(e.nom, sum[:])
 			if err != nil {
@@ -1266,6 +1299,19 @@ func (a *App) publierEditions(c *device.Client, mac string) error {
 	// Succes : l'arbre local reflete la boite ; on solde les editions.
 	if d, e := json.MarshalIndent(publie, "", "  "); e == nil {
 		_ = store.Save(ficArbre(mac), d)
+	}
+	if verificationComplete {
+		// Passe complete menee sans coupure, publication reussie : elle ne sera
+		// rejouee que si la playlist change de l'exterieur (ou si le marqueur
+		// est perdu avec le cache de la boite).
+		if err := store.Save(ficVerificationMedias(mac), []byte(time.Now().Format(time.RFC3339))); err != nil {
+			log.Printf("publication %s : marqueur de verification non ecrit (%v)", mac, err)
+		}
+	} else if complet {
+		// Passe complete interrompue (ex. erreur op31) : retirer un eventuel
+		// ancien marqueur, sinon la mise a jour de ficArbre ci-dessus ferait
+		// oublier le rattrapage a la prochaine publication.
+		_ = store.Remove(ficVerificationMedias(mac))
 	}
 
 	// Mettre a jour l'inventaire des tailles pour refleter la boite apres push,

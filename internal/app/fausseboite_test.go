@@ -36,6 +36,7 @@ type fausseBoite struct {
 	// Pannes injectees.
 	refusUpload  map[string]bool  // acquittement d'upload en echec (statut FAIL_WRITE)
 	coupeGet     map[string]bool  // la connexion est coupee au GetFile de ce nom
+	echecExist   map[string]bool  // op31 renvoie une erreur (statut 2) pour ce nom
 	tailleFausse map[string]int   // l'inventaire (op12) annonce cette taille
 	statutAdopte byte             // reponse de check_playlist.cmd (0 = adoptee)
 	surGet       func(nom string) // appele a chaque GetFile (effets de bord pendant la sequence)
@@ -53,7 +54,7 @@ const macTestTexte = "02:11:22:33:44:55"
 func nouvelleFausseBoite(t *testing.T) *fausseBoite {
 	return &fausseBoite{
 		t: t, mac: macTest, fichiers: map[string][]byte{}, libre: 1 << 30,
-		refusUpload: map[string]bool{}, coupeGet: map[string]bool{}, tailleFausse: map[string]int{},
+		refusUpload: map[string]bool{}, coupeGet: map[string]bool{}, echecExist: map[string]bool{}, tailleFausse: map[string]int{},
 		firmware: []byte{2, 1, 23, 0},
 	}
 }
@@ -173,6 +174,9 @@ func (b *fausseBoite) servir(conn net.Conn) bool {
 		return b.repondre(conn, op, r)
 	case protocol.OpIsFileExist:
 		nom := string(p[1:])
+		if b.echecExist[nom] {
+			return b.repondre(conn, op, []byte{2})
+		}
 		d, ok := b.fichiers[nom]
 		if !ok {
 			return b.repondre(conn, op, []byte{1})
