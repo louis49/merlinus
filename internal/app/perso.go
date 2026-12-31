@@ -127,6 +127,13 @@ func (a *App) importerChemin(chemin string) (HistoirePerso, error) {
 	if err != nil {
 		return HistoirePerso{}, err
 	}
+	return a.inscrirePerso(imp, false), nil
+}
+
+// inscrirePerso ajoute un import au registre perso, ou met a jour l'entree de
+// meme uuid en conservant sa date. garderTitre : conserve aussi le titre deja
+// inscrit (l'utilisateur a pu le changer).
+func (a *App) inscrirePerso(imp library.ImportPerso, garderTitre bool) HistoirePerso {
 	a.muPerso.Lock()
 	l := a.lirePerso()
 	h := HistoirePerso{UUID: imp.UUID, Titre: imp.Titre, Ext: imp.Ext, Taille: imp.Taille, Cover: imp.CoverPresente, Ajout: time.Now().Unix()}
@@ -134,6 +141,9 @@ func (a *App) importerChemin(chemin string) (HistoirePerso, error) {
 	for i := range l {
 		if l[i].UUID == imp.UUID {
 			h.Ajout = l[i].Ajout
+			if garderTitre && l[i].Titre != "" {
+				h.Titre = l[i].Titre
+			}
 			l[i] = h
 			remplace = true
 			break
@@ -145,7 +155,7 @@ func (a *App) importerChemin(chemin string) (HistoirePerso, error) {
 	a.ecrirePerso(l)
 	a.muPerso.Unlock()
 	h.Img = imgDataURL(h.UUID)
-	return h, nil
+	return h
 }
 
 // extAudioPerso indique si le chemin a une extension audio supportee.

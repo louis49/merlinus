@@ -130,6 +130,7 @@ func Run(assets embed.FS, icone, wailsJSON []byte) error {
 		// fichiers laches sur un element marque `--wails-drop-target: drop`.
 		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
 		OnStartup:   a.startup,
+		OnShutdown:  a.shutdown,
 		Bind:        []interface{}{a},
 		Windows: &windows.Options{
 			WebviewUserDataPath: profilWebview,

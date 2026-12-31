@@ -42,6 +42,9 @@ descriptif pour désigner le matériel avec lequel ce logiciel interopère.
 - Recherche de podcasts (API iTunes) et résolution du flux RSS.
 - Catalogue Radio France.
 - Vos propres fichiers audio (import local).
+- Un lien vers une vidéo ou une playlist (YouTube et autres sites), avec deux
+  programmes à installer vous-même : voir
+  [Importer depuis un lien](#importer-depuis-un-lien).
 
 ## Téléchargement
 
@@ -84,6 +87,26 @@ propose elle-même : dans sa connexion manuelle, un appui long sur l'étape
 « Appuyez 5 secondes sur le bouton de transfert » mène au bouton « Copier le
 mot de passe ». Si ce mot de passe est refusé, la boîte en a reçu un autre :
 l'application ne l'affiche pas, et Merlinus ne peut pas le retrouver non plus.
+
+## Importer depuis un lien
+
+Dans **Mes histoires**, « Importer depuis un lien » récupère l'audio d'une vidéo,
+ou des vidéos choisies dans une playlist (200 au plus) : l'audio est converti en
+MP3 et la vignette devient l'illustration de l'histoire.
+
+Merlinus ne fournit ni ne télécharge les programmes nécessaires. À installer,
+puis à désigner avec les boutons « Parcourir » :
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) ;
+- [ffmpeg](https://ffmpeg.org/download.html), avec `ffprobe` dans le même dossier.
+
+Pour YouTube, yt-dlp recommande aussi un moteur JavaScript :
+[Node.js](https://nodejs.org) 22 ou plus récent, ou [Deno](https://deno.com).
+C'est facultatif, mais sans lui certaines vidéos peuvent échouer. Si les imports
+cessent de fonctionner, mettre yt-dlp à jour suffit souvent.
+
+N'importez que des contenus que vous avez le droit de télécharger : le respect
+du droit d'auteur et des conditions d'utilisation du site vous incombe.
 
 ## Applications non signées : lever la protection de l'OS
 

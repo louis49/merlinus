@@ -21,6 +21,7 @@ import { creerListeVirtuelle } from './vliste.js';
 import { creerLecteur, fmtTemps } from './lecteur.js';
 import { ouvrirEditeurIllustration } from './editeur-illustration.js';
 import { genererIllustration, ICONE_DEFAUT, COULEUR_DEFAUT } from './illustration-cat.js';
+import { htmlLien, creerImportLien } from './lien.js';
 
 // Taille de lot pour l'ajout d'une serie : nombre d'episodes telecharges en
 // parallele a la fois (les insertions dans l'arbre restent serielles).
@@ -273,6 +274,7 @@ function shell() {
         </div>
       </div>
     </div>
+    ${htmlLien()}
   </div>`;
 }
 
@@ -1542,9 +1544,12 @@ export async function monterIHM(app) {
     persoListe = liste;
     const imp = '<button class="dropzone" id="importBtn"' + (persoBusy ? ' disabled' : '') + '><span class="di">＋</span><span>'
       + t('ihm_perso_import') + '</span><small>' + t('ihm_perso_import_sub') + '</small></button>';
-    wrap.innerHTML = '<div class="perso-grille">' + imp + liste.map(cartePerso).join('') + '</div>';
+    const lien = '<button class="dropzone lien" id="lienBtn"><span class="di">' + icone('link') + '</span><span>'
+      + t('ihm_lien_tuile') + '</span><small>' + t('ihm_lien_tuile_sub') + '</small></button>';
+    wrap.innerHTML = '<div class="perso-grille">' + imp + lien + liste.map(cartePerso).join('') + '</div>';
     const ib = wrap.querySelector('#importBtn');
     if (ib) { ib.addEventListener('click', importerPerso); brancherFeedbackDrop(ib); }
+    wrap.querySelector('#lienBtn').addEventListener('click', () => importLien.ouvrir());
     if (!wrap.dataset.delegue) { // un seul jeu d'ecouteurs : les cartes sont re-rendues
       wrap.dataset.delegue = '1';
       wrap.addEventListener('click', (ev) => {
@@ -1604,6 +1609,12 @@ export async function monterIHM(app) {
     persoBusy = false;
     await chargerPerso();
   }
+  // Import depuis un lien (yt-dlp) : fenetre dediee, voir lien.js.
+  const importLien = creerImportLien({
+    q,
+    avantImport: () => lecteurPerso.arreter(), // meme raison que l'import de fichier
+    apresImport: async () => { await chargerPerso(); return persoListe; },
+  });
   async function safePerso() { try { return (await ListerHistoiresPerso()) || []; } catch (_) { return []; } }
   async function supprimerPerso(h) {
     if (!h || h.referencee) return; // bouton grise ; garde-fou cote backend aussi

@@ -31,25 +31,34 @@ func ImporterAudioLocal(chemin string) (ImportPerso, error) {
 	if err != nil {
 		return ImportPerso{}, err
 	}
-	if len(data) < 1024 {
-		return ImportPerso{}, fmt.Errorf("fichier audio vide ou tronque (%d octets)", len(data))
+	if err := verifierTaille(data); err != nil {
+		return ImportPerso{}, err
 	}
 	somme := sha256.Sum256(data)
 	uuid := itunes.UUIDDeterministe("perso:" + fmt.Sprintf("%x", somme))
+	titre, cover := lireTags(strings.ToLower(filepath.Ext(chemin)), data)
+	if strings.TrimSpace(titre) == "" {
+		base := filepath.Base(chemin)
+		titre = strings.TrimSuffix(base, filepath.Ext(base))
+	}
+	return ImporterAudio(uuid, chemin, data, titre, cover)
+}
 
-	// sniff par extension du chemin (ct vide) : mp3 passe-plat, m4a -> aac.
-	ext, media, err := normaliserAudio(chemin, "", data)
+// ImporterAudio range un audio deja lu dans la bibliotheque sous l'uuid fourni,
+// avec son titre et son illustration (octets d'image, nil si aucune). nom sert
+// a reconnaitre le format par son extension. Une illustration illisible n'est
+// pas une erreur : CoverPresente reste faux.
+func ImporterAudio(uuid, nom string, data []byte, titre string, cover []byte) (ImportPerso, error) {
+	if err := verifierTaille(data); err != nil {
+		return ImportPerso{}, err
+	}
+	// sniff par extension du nom (ct vide) : mp3 passe-plat, m4a -> aac.
+	ext, media, err := normaliserAudio(nom, "", data)
 	if err != nil {
 		return ImportPerso{}, err
 	}
 	if err := store.Save(CheminAudio(uuid, ext), media); err != nil {
 		return ImportPerso{}, err
-	}
-
-	titre, cover := lireTags(strings.ToLower(filepath.Ext(chemin)), data)
-	if strings.TrimSpace(titre) == "" {
-		base := filepath.Base(chemin)
-		titre = strings.TrimSuffix(base, filepath.Ext(base))
 	}
 	coverPresente := false
 	if len(cover) > 0 {
@@ -61,6 +70,13 @@ func ImporterAudioLocal(chemin string) (ImportPerso, error) {
 	}
 	taille, _ := store.Size(CheminAudio(uuid, ext))
 	return ImportPerso{UUID: uuid, Ext: ext, Titre: strings.TrimSpace(titre), CoverPresente: coverPresente, Taille: taille}, nil
+}
+
+func verifierTaille(data []byte) error {
+	if len(data) < 1024 {
+		return fmt.Errorf("fichier audio vide ou tronque (%d octets)", len(data))
+	}
+	return nil
 }
 
 // SupprimerMedia retire de la bibliotheque l'audio (mp3/aac) et l'illustration
