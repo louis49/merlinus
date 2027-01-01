@@ -13,6 +13,19 @@ const OUTILS = [['ytdlp', 'yt-dlp'], ['ffmpeg', 'ffmpeg']];
 // Lien plausible dans le presse-papiers (le Go fait la vraie verification).
 const reLien = /^(https?:\/\/|(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/)\S+$/i;
 
+// Lien YouTube vers une seule video, reconnu sans interroger le site. Dans le
+// doute (playlist, chaine, autre site) : faux.
+function estVideoSeule(lien) {
+  let u;
+  try { u = new URL(/^https?:/i.test(lien) ? lien : 'https://' + lien); } catch (_) { return false; }
+  if (u.searchParams.has('list')) return false;
+  const hote = u.hostname.replace(/^(www|m|music)\./, '');
+  if (hote === 'youtu.be') return /^\/[\w-]{11}\/?$/.test(u.pathname);
+  if (hote !== 'youtube.com') return false;
+  return /^\/shorts\/[\w-]{11}\/?$/.test(u.pathname)
+    || (u.pathname === '/watch' && /^[\w-]{11}$/.test(u.searchParams.get('v') || ''));
+}
+
 export function htmlLien() {
   return `
     <div class="modal-back" id="lienModal" hidden>
@@ -52,6 +65,7 @@ export function creerImportLien({ q, avantImport, apresImport }) {
   let occupe = '';      // '' | 'outil' | 'analyse' | 'import'
   let analyse = null;   // LienAnalyse
   let termine = false;  // import mene a bout : "Fermer" est mis en avant
+  let colle = '';       // lien colle, en attente d'analyse automatique
   const choix = new Set();
 
   function msg(texte, type) {
@@ -120,6 +134,18 @@ export function creerImportLien({ q, avantImport, apresImport }) {
     occupe = ''; renderResultat(); render();
   }
 
+  // Lien colle, non modifie depuis, et d'une seule video : analyse sans attendre
+  // le clic. Une playlist, plus longue a lister, reste au choix. Sans effet tant
+  // que les outils ne sont pas verifies (ouvrir() rappelle alors la fonction).
+  async function analyserColle() {
+    if (!colle || occupe || !outils || !outils.pret) return;
+    const lien = colle;
+    colle = '';
+    if (analyse || champ.value !== lien || !estVideoSeule(lien.trim())) return;
+    await analyser();
+    if (!modal.hidden) (choix.size ? btnAction : champ).focus(); // Entree importe
+  }
+
   // ---- import ----
   function majProg(p) {
     const pct = p.pct >= 0 ? p.pct : 0;
@@ -169,17 +195,19 @@ export function creerImportLien({ q, avantImport, apresImport }) {
     resultat.querySelectorAll('input,button').forEach((el) => { el.disabled = !!occupe; });
   }
   async function ouvrir() {
-    analyse = null; termine = false; choix.clear(); champ.value = ''; msg('');
+    analyse = null; termine = false; choix.clear(); champ.value = colle = ''; msg('');
     modal.hidden = false;
     renderResultat();
     champ.focus();
     const verif = verifierOutils();
     try {
       const p = ((await ClipboardGetText()) || '').trim().replace(/^"|"$/g, '');
-      if (reLien.test(p) && !champ.value) { champ.value = p; render(); }
+      if (reLien.test(p) && !champ.value) { champ.value = colle = p; render(); }
     } catch (_) { /* presse-papiers indisponible : saisie a la main */ }
     await verif;
-    if (!modal.hidden && outils.pret) champ.focus();
+    if (modal.hidden || !outils.pret || occupe || analyse) return;
+    champ.focus();
+    await analyserColle();
   }
   function fermer() { if (!occupe) modal.hidden = true; }
 
@@ -188,7 +216,11 @@ export function creerImportLien({ q, avantImport, apresImport }) {
   });
   btnAction.addEventListener('click', () => (analyse ? importer() : analyser()));
   // Lien modifie : la liste affichee n'est plus la sienne, il faut re-analyser.
-  champ.addEventListener('input', () => { analyse = null; termine = false; choix.clear(); msg(''); renderResultat(); render(); });
+  champ.addEventListener('input', (e) => {
+    analyse = null; termine = false; choix.clear(); msg(''); renderResultat(); render();
+    colle = e.inputType === 'insertFromPaste' ? champ.value : '';
+    analyserColle();
+  });
   champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); analyser(); } });
   modal.addEventListener('mousedown', (e) => { if (e.target === modal) fermer(); });
   modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermer(); });
