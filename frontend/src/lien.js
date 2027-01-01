@@ -26,6 +26,16 @@ function estVideoSeule(lien) {
     || (u.pathname === '/watch' && /^[\w-]{11}$/.test(u.searchParams.get('v') || ''));
 }
 
+// Texte du presse-papiers sans espaces ni guillemets autour ; '' si ce n'est pas
+// un lien.
+function lienDe(texte) {
+  const p = (texte || '').trim().replace(/^"|"$/g, '');
+  return reLien.test(p) ? p : '';
+}
+
+// Meme lien, au protocole et au "www." pres.
+const memeLien = (a, b) => [a, b].map((l) => l.trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '')).every((l, i, deux) => l === deux[0]);
+
 export function htmlLien() {
   return `
     <div class="modal-back" id="lienModal" hidden>
@@ -36,7 +46,8 @@ export function htmlLien() {
           <details class="lien-outils" id="lienOutils"><summary id="lienOutilsResume"></summary>
             <div id="lienOutilsListe"></div></details>
           <label class="wifi-f">${t('ihm_lien_url')}
-            <input type="url" id="lienUrl" placeholder="https://" autocomplete="off" spellcheck="false"></label>
+            <span class="lien-champ"><input type="url" id="lienUrl" placeholder="https://" autocomplete="off" spellcheck="false" aria-label="${escAttr(t('ihm_lien_url'))}">
+              <button class="lien-coller" id="lienColler" type="button" hidden>${icone('clipboard-paste')}${t('ihm_lien_coller')}</button></span></label>
           <div id="lienResultat"></div>
           <div class="sync-prog" id="lienProg" hidden>
             <div class="sync-prog-top"><span id="lienProgLabel"></span><span id="lienProgPct"></span></div>
@@ -59,13 +70,14 @@ export function creerImportLien({ q, avantImport, apresImport }) {
   const modal = q('#lienModal'), champ = q('#lienUrl'), resultat = q('#lienResultat');
   // Bouton unique : "Analyser" tant qu'aucune liste ne correspond au lien saisi,
   // puis "Importer".
-  const btnAction = q('#lienAction'), btnFermer = q('#lienFermer');
+  const btnAction = q('#lienAction'), btnFermer = q('#lienFermer'), btnColler = q('#lienColler');
   const prog = q('#lienProg'), msgEl = q('#lienMsg');
   let outils = null;    // EtatOutils, null pendant la verification
   let occupe = '';      // '' | 'outil' | 'analyse' | 'import'
   let analyse = null;   // LienAnalyse
   let termine = false;  // import mene a bout : "Fermer" est mis en avant
   let colle = '';       // lien colle, en attente d'analyse automatique
+  let presse = '';      // lien vu dans le presse-papiers, '' si aucun
   const choix = new Set();
 
   function msg(texte, type) {
@@ -178,9 +190,30 @@ export function creerImportLien({ q, avantImport, apresImport }) {
     if (btnFermer.classList.contains('accent')) btnFermer.focus(); // Entree ferme
   }
 
+  // ---- presse-papiers ----
+  async function lirePresse() {
+    try { presse = lienDe(await ClipboardGetText()); } catch (_) { presse = ''; /* indisponible : saisie a la main */ }
+  }
+  // "Coller" : seulement si le presse-papiers contient un autre lien.
+  function renderColler() {
+    btnColler.hidden = !!occupe || !presse || memeLien(presse, champ.value);
+    btnColler.title = presse;
+  }
+  function lienModifie(parCollage) {
+    analyse = null; termine = false; choix.clear(); msg(''); renderResultat(); render();
+    colle = parCollage ? champ.value : '';
+    analyserColle();
+  }
+  function collerLien(lien) {
+    champ.value = lien;
+    champ.focus(); // le focus etait peut-etre sur "Fermer" : Entree doit analyser
+    lienModifie(true);
+  }
+
   // ---- etat general ----
   function render() {
     renderOutils();
+    renderColler();
     const pret = !!(outils && outils.pret);
     champ.disabled = !!occupe;
     btnAction.disabled = !!occupe || !pret || !(analyse ? choix.size : champ.value.trim());
@@ -195,15 +228,14 @@ export function creerImportLien({ q, avantImport, apresImport }) {
     resultat.querySelectorAll('input,button').forEach((el) => { el.disabled = !!occupe; });
   }
   async function ouvrir() {
-    analyse = null; termine = false; choix.clear(); champ.value = colle = ''; msg('');
+    analyse = null; termine = false; choix.clear(); champ.value = colle = presse = ''; msg('');
     modal.hidden = false;
     renderResultat();
     champ.focus();
     const verif = verifierOutils();
-    try {
-      const p = ((await ClipboardGetText()) || '').trim().replace(/^"|"$/g, '');
-      if (reLien.test(p) && !champ.value) { champ.value = colle = p; render(); }
-    } catch (_) { /* presse-papiers indisponible : saisie a la main */ }
+    await lirePresse();
+    if (presse && !champ.value) champ.value = colle = presse;
+    render();
     await verif;
     if (modal.hidden || !outils.pret || occupe || analyse) return;
     champ.focus();
@@ -216,10 +248,24 @@ export function creerImportLien({ q, avantImport, apresImport }) {
   });
   btnAction.addEventListener('click', () => (analyse ? importer() : analyser()));
   // Lien modifie : la liste affichee n'est plus la sienne, il faut re-analyser.
-  champ.addEventListener('input', (e) => {
-    analyse = null; termine = false; choix.clear(); msg(''); renderResultat(); render();
-    colle = e.inputType === 'insertFromPaste' ? champ.value : '';
-    analyserColle();
+  champ.addEventListener('input', (e) => lienModifie(e.inputType === 'insertFromPaste'));
+  // Coller un lien remplace celui du champ, ou que soit le curseur : apres un
+  // import, le suivant se colle sans repasser par le champ. Tout autre texte
+  // suit le collage normal.
+  document.addEventListener('paste', (e) => {
+    if (modal.hidden || occupe) return;
+    const p = lienDe(e.clipboardData && e.clipboardData.getData('text/plain'));
+    if (!p) return;
+    e.preventDefault();
+    collerLien(p);
+  });
+  btnColler.addEventListener('click', () => { if (!occupe && presse) collerLien(presse); });
+  // Retour dans Merlinus, peut-etre apres avoir copie un lien ailleurs. Seul le
+  // bouton est redessine : un render() ici remplacerait "Parcourir" en plein clic.
+  window.addEventListener('focus', async () => {
+    if (modal.hidden) return;
+    await lirePresse();
+    renderColler();
   });
   champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); analyser(); } });
   modal.addEventListener('mousedown', (e) => { if (e.target === modal) fermer(); });

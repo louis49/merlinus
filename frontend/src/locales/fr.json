@@ -309,6 +309,7 @@
   "ihm_lien_titre": "Importer depuis un lien",
   "ihm_lien_sub": "L'audio est converti en MP3 et la vignette devient l'image de l'histoire. N'importe que des contenus que tu as le droit de télécharger.",
   "ihm_lien_url": "Lien de la vidéo ou de la playlist",
+  "ihm_lien_coller": "Coller",
   "ihm_lien_analyser": "Analyser",
   "ihm_lien_analyse_encours": "Analyse…",
   "ihm_lien_fermer": "Fermer",

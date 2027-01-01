@@ -642,8 +642,15 @@
 #lienModal #lienResultat{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
 #lienResultat > *{flex:0 0 auto}
 #lienModal h3{margin:0 0 6px;font-family:"Quicksand";font-weight:700;font-size:19px;color:var(--text)}
-#lienModal .sub{margin:0 0 16px}
+#lienModal .sub{margin:0 0 16px;color:var(--muted);line-height:1.55}
 #lienModal .wifi-f{margin-bottom:0}
+.lien-champ{position:relative;display:flex}
+.lien-champ input{flex:1;min-width:0}
+.lien-champ:has(.lien-coller:not([hidden])) input{padding-right:112px} /* le lien ne passe pas sous le bouton */
+.lien-coller{position:absolute;right:6px;top:6px;bottom:6px;display:flex;align-items:center;gap:6px;padding:0 10px;cursor:pointer;
+  border:0;border-radius:9px;background:var(--accent-soft);color:var(--accent);font-family:"Quicksand";font-weight:700;font-size:13px}
+.lien-coller[hidden]{display:none}
+.lien-coller svg{width:15px;height:15px}
 #lienModal .wifi-actions{margin-top:16px}
 #lienFermer.accent{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 #lienFermer.accent:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent)}

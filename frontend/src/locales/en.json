@@ -309,6 +309,7 @@
   "ihm_lien_titre": "Import from a link",
   "ihm_lien_sub": "The audio is converted to MP3 and the thumbnail becomes the story's picture. Only import content you are allowed to download.",
   "ihm_lien_url": "Video or playlist link",
+  "ihm_lien_coller": "Paste",
   "ihm_lien_analyser": "Look up",
   "ihm_lien_analyse_encours": "Looking up…",
   "ihm_lien_fermer": "Close",
