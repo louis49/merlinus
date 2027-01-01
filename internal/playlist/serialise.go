@@ -127,7 +127,29 @@ func versPoliceBoite(r rune) string {
 	return b.String()
 }
 
-// nettoyerTitreBoite rend un titre affichable par la boite : accents
+// lettresSimples remplace les lettres et chiffres "decores" (gras, italique,
+// cercles, pleine chasse...), frequents dans les titres de videos, par leur
+// forme ordinaire. Unicode en fait des caracteres a part, absents de la police
+// de la boite : ils disparaitraient du titre. A faire avant la recomposition
+// des accents, qui ne connait que les lettres ordinaires.
+func lettresSimples(t string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 0x1D400 && r <= 0x1D7FF, // alphabets mathematiques (gras, italique...)
+			r >= 0x2100 && r <= 0x214F,   // lettres de ces alphabets codees a part (ℎ, ℬ...)
+			r >= 0x24B6 && r <= 0x24E9,   // lettres cerclees
+			r >= 0xFF01 && r <= 0xFF5E,   // pleine chasse
+			r >= 0x1F130 && r <= 0x1F149: // lettres encadrees
+			if s := []rune(norm.NFKC.String(string(r))); len(s) == 1 {
+				return s[0]
+			}
+		}
+		return r
+	}, t)
+}
+
+// nettoyerTitreBoite rend un titre affichable par la boite : lettres decorees
+// ramenees a leur forme ordinaire (lettresSimples), accents
 // recomposes (NFC : e + accent combinant -> é), emojis retires, caracteres hors
 // police convertis (versPoliceBoite), espaces normalises (les suppressions
 // peuvent laisser des espaces doubles ou en bord). L'arbre local garde le
@@ -136,7 +158,7 @@ func versPoliceBoite(r rune) string {
 func nettoyerTitreBoite(t string) string {
 	var b strings.Builder
 	b.Grow(len(t))
-	for _, r := range norm.NFC.String(t) {
+	for _, r := range norm.NFC.String(lettresSimples(t)) {
 		if !runeEmoji(r) {
 			b.WriteString(versPoliceBoite(r))
 		}

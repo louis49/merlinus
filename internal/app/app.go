@@ -127,6 +127,9 @@ type App struct {
 	muRegistre sync.Mutex // registre des boites (ficRegistre)
 	muSuivis   sync.Mutex // suivis-<mac>.json
 	muPerso    sync.Mutex // perso.json
+	muOutils   sync.Mutex // outils.json
+
+	lien importLien // import par lien en cours (voir lien.go)
 
 	sonde joignabilite // delai de detection vu par EtatBoite (sous connMu)
 

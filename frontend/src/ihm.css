@@ -631,6 +631,59 @@
 .dropzone{transition:border-color .15s,background .15s,color .15s,box-shadow .15s}
 .dropzone.drop-actif{border-style:solid;border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);box-shadow:0 0 0 3px var(--accent) inset}
 
+/* ---------- Import depuis un lien (lien.js) ---------- */
+.dropzone.lien{--wails-drop-target:none}
+.dropzone.lien .di svg{width:28px;height:28px;display:block}
+#lienModal .onb{width:min(640px,100%)}
+#lienModal .inner{background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:24px 22px;box-shadow:var(--shadow-lg);
+  display:flex;flex-direction:column;max-height:calc(100vh - 64px);overflow-y:auto}
+#lienModal .inner > *{flex:0 0 auto}
+/* Fenetre basse : seule la liste des videos se tasse et defile. */
+#lienModal #lienResultat{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+#lienResultat > *{flex:0 0 auto}
+#lienModal h3{margin:0 0 6px;font-family:"Quicksand";font-weight:700;font-size:19px;color:var(--text)}
+#lienModal .sub{margin:0 0 16px;color:var(--muted);line-height:1.55}
+#lienModal .wifi-f{margin-bottom:0}
+.lien-champ{position:relative;display:flex}
+.lien-champ input{flex:1;min-width:0}
+.lien-champ:has(.lien-coller:not([hidden])) input{padding-right:112px} /* le lien ne passe pas sous le bouton */
+.lien-coller{position:absolute;right:6px;top:6px;bottom:6px;display:flex;align-items:center;gap:6px;padding:0 10px;cursor:pointer;
+  border:0;border-radius:9px;background:var(--accent-soft);color:var(--accent);font-family:"Quicksand";font-weight:700;font-size:13px}
+.lien-coller[hidden]{display:none}
+.lien-coller svg{width:15px;height:15px}
+#lienModal .wifi-actions{margin-top:16px}
+#lienFermer.accent{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#lienFermer.accent:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent)}
+.lien-outils{margin-bottom:16px;border:1px solid var(--border);border-radius:14px;padding:11px 14px;color:var(--text)}
+.lien-outils summary{cursor:pointer;font-family:"Quicksand";font-weight:600;font-size:13.5px}
+.lien-outil{display:flex;align-items:center;gap:12px;margin-top:12px}
+.lien-outil-txt{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:13.5px}
+.lien-outil-txt small{flex-basis:100%;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lien-outil .opt-btn{width:auto;flex:0 0 auto;text-align:center}
+.lien-outil-ok{display:inline-flex;align-items:center;gap:4px;color:var(--ok);font-weight:600}
+.lien-outil-ok svg{width:15px;height:15px}
+.lien-outil-ko{color:var(--danger);font-weight:600}
+.lien-aide{margin:10px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.lien-tete{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:16px;color:var(--text)}
+.lien-tout{flex:0 0 auto;border:0;background:none;padding:0;cursor:pointer;color:var(--accent);font:inherit;font-size:13px;font-weight:600}
+.lien-tout:disabled{opacity:.5;cursor:not-allowed}
+.lien-liste,.lien-msg,#lienModal .inner{scrollbar-width:thin;scrollbar-color:var(--muted) transparent}
+#lienResultat > .lien-liste{flex:0 1 auto}
+#lienResultat > .lien-tete + .lien-liste{min-height:110px} /* playlist */
+.lien-liste{margin-top:10px;max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.lien-video{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;color:var(--text);font-size:14px}
+.lien-video + .lien-video{border-top:1px solid var(--border)}
+.lien-video input{width:18px;height:18px;flex:0 0 auto;accent-color:var(--accent)}
+.lien-video-titre{flex:1;min-width:0;overflow-wrap:anywhere}
+.lien-video-titre small{display:block;color:var(--muted)}
+.lien-video-duree{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+#lienModal .lien-volume{display:flex;align-items:flex-start;gap:12px;margin-top:32px;padding:0 15px;cursor:pointer;color:var(--text);font-size:14px}
+#lienModal .lien-volume[hidden]{display:none}
+.lien-volume input{width:18px;height:18px;margin:1px 3px 0 4px;flex:0 0 auto;accent-color:var(--accent)}
+.lien-volume small{display:block;margin-top:2px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.lien-msg{white-space:pre-line;color:var(--muted);max-height:180px;overflow-y:auto}
+#lienProgTitre{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 /* ---------- Bandeau de nouvelle version (bas de fenetre) ---------- */
 .maj-bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;
   display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 32px);

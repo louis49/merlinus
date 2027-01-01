@@ -1,5 +1,53 @@
 export namespace app {
 	
+	export class EchecLien {
+	    titre: string;
+	    erreur: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new EchecLien(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.titre = source["titre"];
+	        this.erreur = source["erreur"];
+	    }
+	}
+	export class BilanLien {
+	    importes: number;
+	    echecs: EchecLien[];
+	    annule: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BilanLien(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.importes = source["importes"];
+	        this.echecs = this.convertValues(source["echecs"], EchecLien);
+	        this.annule = source["annule"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Boite {
 	    mac: string;
 	    ssid: string;
@@ -101,6 +149,7 @@ export namespace app {
 		}
 	}
 	
+	
 	export class EstimationStockage {
 	    ajoutMo: number;
 	    retraitMo: number;
@@ -131,6 +180,62 @@ export namespace app {
 	        this.mac = source["mac"];
 	        this.batterie = this.convertValues(source["batterie"], device.Batterie);
 	        this.occupee = source["occupee"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Outil {
+	    nom: string;
+	    chemin?: string;
+	    version?: string;
+	    erreur?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Outil(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.nom = source["nom"];
+	        this.chemin = source["chemin"];
+	        this.version = source["version"];
+	        this.erreur = source["erreur"];
+	    }
+	}
+	export class EtatOutils {
+	    ytdlp: Outil;
+	    ffmpeg: Outil;
+	    moteur_js: boolean;
+	    pret: boolean;
+	    egaliser: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EtatOutils(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ytdlp = this.convertValues(source["ytdlp"], Outil);
+	        this.ffmpeg = this.convertValues(source["ffmpeg"], Outil);
+	        this.moteur_js = source["moteur_js"];
+	        this.pret = source["pret"];
+	        this.egaliser = source["egaliser"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -215,6 +320,61 @@ export namespace app {
 	        this.referencee = source["referencee"];
 	    }
 	}
+	export class LienVideo {
+	    uuid: string;
+	    titre: string;
+	    duree: number;
+	    deja: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LienVideo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uuid = source["uuid"];
+	        this.titre = source["titre"];
+	        this.duree = source["duree"];
+	        this.deja = source["deja"];
+	    }
+	}
+	export class LienAnalyse {
+	    titre: string;
+	    playlist: boolean;
+	    total: number;
+	    videos: LienVideo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LienAnalyse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.titre = source["titre"];
+	        this.playlist = source["playlist"];
+	        this.total = source["total"];
+	        this.videos = this.convertValues(source["videos"], LienVideo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class MiseAJour {
 	    courante: string;
 	    derniere?: string;
@@ -235,6 +395,7 @@ export namespace app {
 	        this.verifiee = source["verifiee"];
 	    }
 	}
+	
 	export class RadioDispo {
 	    uuid: string;
 	    titre: string;

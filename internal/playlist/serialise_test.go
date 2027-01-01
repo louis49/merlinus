@@ -86,6 +86,12 @@ func TestNettoyerTitreBoite(t *testing.T) {
 		{"\u0141\u00f3d\u017a \u0151", "Lódz o"},         // lettre de base sans accent
 		{"Fin\u202fde\u2009ligne\u0007", "Fin de ligne"}, // espaces fines, controle
 		{"\u4e2d\u6587", TitreParDefaut},                 // rien d'affichable
+		// Lettres decorees des titres de videos.
+		{"𝗟'𝗢𝘂𝗿𝘀 𝗧𝗿è𝘀 𝗖â𝗹𝗶𝗻 🧸 Conte", "L'Ours Très Câlin Conte"},
+		{"𝗟𝗲 𝗯𝗲\u0301𝗯𝗲\u0301 𝟮", "Le bébé 2"},     // accent combinant sur lettre grasse
+		{"𝐿𝑒 𝑐ℎ𝑎𝑡, ℋ𝒾𝓈𝓉ℴ𝒾𝓇ℯ", "Le chat, Histoire"}, // ℎ, ℋ, ℴ, ℯ : hors du bloc mathematique
+		{"Ｌｅ ｌｏｕｐ Ⓐ 🄱 🅰", "Le loup A B"},
+		{"21 ℃ Merlin™", "21 Merlin"}, // symboles : toujours retires
 	}
 	for _, c := range cas {
 		if got := nettoyerTitreBoite(c.entree); got != c.attendu {
