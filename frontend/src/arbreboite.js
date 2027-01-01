@@ -48,6 +48,15 @@ function compterAudios(n) {
   let c = 0; for (const x of n.child) c += compterAudios(x); return c;
 }
 
+// contientBoite : le noeud porte-t-il une histoire deja presente sur la boite ?
+// Un conteneur neuf ou l'on a glisse de telles histoires ne peut pas etre
+// simplement efface du travail : leur retrait doit etre explicite (_rem), sinon
+// l'anti-wipe refuse la publication.
+function contientBoite(n) {
+  if (!estConteneur(n)) return !n._new;
+  return n.child.some(contientBoite);
+}
+
 // compterEtat compte les feuilles (histoires) sous n qui portent le drapeau `cle`
 // (_new / _rem), en tenant compte de la cascade (un conteneur marque propage a
 // toutes ses feuilles).
@@ -78,7 +87,9 @@ export function creerVueArbre(opts) {
   let arbre = [];
   let tailles = {};                  // uuid -> octets (inventaire boite + ajouts en bibliotheque)
   let macBoite = '';                 // MAC de la boite active (URL des illustrations en cache)
-  let creating = false;              // formulaire "nouvelle catégorie" ouvert ?
+  // creating : formulaire de création ouvert. null = aucun, '' = nouvelle
+  // catégorie, uuid = nouvelle sous-catégorie de la catégorie portant cet uuid.
+  let creating = null;
   const imagesEchec = new Set();     // uuids sans illustration en cache (évite de re-tenter)
   let favSet = new Set();            // uuids favoris (fav.bin, lecture seule) -> etoile
   // gen : incremente a chaque charger()/vide(). Une operation asynchrone (image,
@@ -163,14 +174,17 @@ export function creerVueArbre(opts) {
   function boutonRenommer(path) {
     return '<button class="bt-ren" data-act="renommer" data-path="' + path + '" title="' + t('ihm_arbre_renommer') + '" aria-label="' + t('ihm_arbre_renommer') + '">✎</button>';
   }
-  // Contrôle "nouvelle catégorie" : bouton, ou formulaire de saisie si ouvert.
-  function controleCreer() {
-    if (creating) {
-      return '<div class="bt-creer-form"><input class="bt-input" id="btNouvelleCat" placeholder="' + t('ihm_arbre_creer_ph') + '" maxlength="63" autocomplete="off">'
+  // Contrôle "nouvelle catégorie" (parent = '') ou "nouvelle sous-catégorie"
+  // (parent = uuid de la catégorie) : bouton, ou formulaire de saisie si ouvert.
+  function controleCreer(parent) {
+    const sous = parent !== '';
+    if (creating === parent) {
+      return '<div class="bt-creer-form"><input class="bt-input" id="btNouvelleCat" placeholder="' + t(sous ? 'ihm_arbre_creer_sous_ph' : 'ihm_arbre_creer_ph') + '" maxlength="63" autocomplete="off">'
         + '<button class="bt-ok" data-act="creer-ok" aria-label="' + t('ihm_arbre_valider') + '">✓</button>'
         + '<button class="bt-ok ghost" data-act="creer-annuler" aria-label="' + t('ihm_arbre_annuler') + '">✕</button></div>';
     }
-    return '<button class="bt-creer" data-act="creer-ouvrir">＋ ' + t('ihm_arbre_creer') + '</button>';
+    return '<button class="bt-creer' + (sous ? ' sous' : '') + '" data-act="creer-ouvrir" data-parent="' + escAttr(parent) + '">＋ '
+      + t(sous ? 'ihm_arbre_creer_sous' : 'ihm_arbre_creer') + '</button>';
   }
   // aDesRadios : l'arbre porte-t-il une branche webradio ACTIVE ? On ignore les
   // noeuds marques "a retirer" pour que le bouton reapparaisse quand l'utilisateur
@@ -274,8 +288,11 @@ export function creerVueArbre(opts) {
         ? (node.child.length
           ? node.child.map((c, i) => renderNode(c, path + '.' + i, level + 1, rem, sousR)).join('')
           : '<div class="bt-vide">' + t('ihm_arbre_cat_vide') + '</div>')
+          + (level === 1 && !sousR && !rem ? controleCreer(node.uuid) : '')
         : '';
-      const milieu = (level === 1 && node._editing)
+      // Catégories et sous-catégories / séries : renommables et illustrables.
+      const editable = level <= 2;
+      const milieu = (editable && node._editing)
         ? '<input class="bt-input" data-input="' + path + '" value="' + escAttr(titre(node)) + '" maxlength="63" autocomplete="off">'
           + '<button class="bt-ok" data-act="renommer-ok" data-path="' + path + '">✓</button>'
           + '<button class="bt-ok ghost" data-act="renommer-annuler" data-path="' + path + '">✕</button>'
@@ -283,7 +300,7 @@ export function creerVueArbre(opts) {
           + tagsConteneur(node)
           + (node.webradio ? '' : '<span class="bt-cnt">' + plur(nb, 'ihm_arbre_hist_un', 'ihm_arbre_hist_n') + '</span>')
           + tailleSpan(node)
-          + (level === 1 && !ancRem ? boutonRenommer(path) : '')
+          + (editable && !ancRem ? boutonRenommer(path) : '')
           + (ancRem ? '<span class="bt-badge rem">' + t('ihm_arbre_a_retirer') + '</span>' : boutonRem(path, rem));
       const dnd = (level === 1 || level === 2) ? ' data-dnd="' + path + '"' : '';
       const grip = (level === 1 || level === 2) ? '<span class="bt-grip" data-grip title="' + escAttr(t('ihm_arbre_grip')) + '" aria-hidden="true">⠿</span>' : '';
@@ -291,17 +308,17 @@ export function creerVueArbre(opts) {
         + '<div class="bt-row bt-clic" data-act="toggle" data-path="' + path + '" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false') + '">'
           + grip
           + '<span class="bt-chev" aria-hidden="true">▸</span>'
-          + illustration(node, type, path, level === 1)
+          + illustration(node, type, path, editable)
           + milieu
         + '</div>'
         + (open ? '<div class="bt-children">' + enfants + '</div>' : '')
       + '</div>';
     }
-    // Audio = histoire (feuille). Une histoire DIRECTEMENT sous une categorie
-    // (niveau 2, sans serie) est deplacable entre categories par drag&drop.
-    const l2 = (level === 2);
-    const dndH = l2 ? ' data-dnd="' + path + '"' : '';
-    const gripH = l2 ? '<span class="bt-grip" data-grip title="Déplacer vers une catégorie" aria-hidden="true">⠿</span>' : '';
+    // Audio = histoire (feuille), sous une categorie (niveau 2) ou une
+    // sous-categorie / serie (niveau 3) : deplacable par drag&drop.
+    const mobile = (level === 2 || level === 3);
+    const dndH = mobile ? ' data-dnd="' + path + '"' : '';
+    const gripH = mobile ? '<span class="bt-grip" data-grip title="' + escAttr(t('ihm_arbre_grip')) + '" aria-hidden="true">⠿</span>' : '';
     return '<div class="bt-node bt-hist' + (rem ? ' rem' : '') + '"' + dndH + '>'
       + '<div class="bt-row">'
         + gripH
@@ -319,8 +336,8 @@ export function creerVueArbre(opts) {
       ? arbre.map((c, i) => renderNode(c, String(i), 1, false)).join('')
       : '<div class="bt-empty">' + t('ihm_arbre_vide') + '</div>';
     // "Nouvelle catégorie", puis "Ajouter les radios" seulement si absentes.
-    host.innerHTML = cats + controleCreer();
-    if (creating) { const inp = host.querySelector('#btNouvelleCat'); if (inp) inp.focus(); }
+    host.innerHTML = cats + controleCreer('');
+    if (creating !== null) { const inp = host.querySelector('#btNouvelleCat'); if (inp) inp.focus(); }
     // Image absente du cache -> on la mémorise et on retombe sur le dégradé.
     host.querySelectorAll('.bt-illimg').forEach((im) => im.addEventListener('error', () => {
       const u = im.getAttribute('data-uuid'); if (u) imagesEchec.add(u); im.remove();
@@ -343,9 +360,9 @@ export function creerVueArbre(opts) {
     if (!p || !estConteneur(p)) return;
     p.child.splice(parts[parts.length - 1], 1);
     // Serie neuve videe de son dernier episode : retiree aussi (meme regle que
-    // le retrait depuis le catalogue). Une categorie neuve vide reste : on la
-    // cree vide pour la remplir ensuite.
-    if (parts.length === 3 && p._new && p.child.length === 0) arbre[parts[0]].child.splice(parts[1], 1);
+    // le retrait depuis le catalogue). Une categorie ou sous-categorie (_sous)
+    // neuve vide reste : on la cree vide pour la remplir ensuite.
+    if (parts.length === 3 && p._new && !p._sous && p.child.length === 0) arbre[parts[0]].child.splice(parts[1], 1);
   }
 
   // Limite de saisie a 63 octets (creation + renommage de categorie).
@@ -361,15 +378,19 @@ export function creerVueArbre(opts) {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.getAttribute('data-act');
     // Actions de création (sans nœud cible).
-    if (act === 'creer-ouvrir') { creating = true; render(); return; }
-    if (act === 'creer-annuler') { creating = false; render(); return; }
+    if (act === 'creer-ouvrir') { creating = b.getAttribute('data-parent') || ''; render(); return; }
+    if (act === 'creer-annuler') { creating = null; render(); return; }
     if (act === 'creer-ok') {
       const inp = host.querySelector('#btNouvelleCat');
       const v = tronquerOctets((inp ? inp.value : '').trim(), MAX_OCTETS_TITRE);
-      creating = false;
+      const parent = creating ? arbre.find((c) => c.uuid === creating) : null;
+      if (creating && !parent) { creating = null; render(); return; } // categorie disparue entre-temps
+      creating = null;
       if (v) {
         const n = { uuid: uuidV4(), title: v, child: [], _new: true, _open: true };
-        arbre.push(n);
+        // _sous : sous-categorie creee a la main (cle locale, jamais poussee).
+        if (parent) { n._sous = true; parent.child.push(n); parent._open = true; }
+        else arbre.push(n);
         render();
         // Illustration par defaut (asynchrone) : un conteneur _new sans _img
         // serait refuse a la publication.
@@ -386,8 +407,9 @@ export function creerVueArbre(opts) {
     if (act === 'toggle') node._open = !node._open;
     else if (act === 'rem') {
       // Nœud créé localement (non synchronisé) : suppression réelle immédiate.
-      // Nœud de la boîte : on marque "à retirer" (effectif à la synchro).
-      if (node._new) supprimerParChemin(b.getAttribute('data-path'));
+      // Nœud de la boîte, ou conteneur neuf où l'on a glissé des histoires de
+      // la boîte : on marque "à retirer" (effectif à la synchro).
+      if (node._new && !(estConteneur(node) && contientBoite(node))) supprimerParChemin(b.getAttribute('data-path'));
       else node._rem = !node._rem;
       if (opts.onChange) opts.onChange();
     }
@@ -426,8 +448,9 @@ export function creerVueArbre(opts) {
     else if (e.key === 'Escape') { const c = inp.parentElement.querySelector('[data-act$="-annuler"]'); if (c) c.click(); }
   });
 
-  // ---- Drag & drop : réordonner les catégories, et les séries (au sein d'une
-  // catégorie ou d'une catégorie à l'autre). Poignée ⠿. ----
+  // ---- Drag & drop : réordonner les catégories, les séries / sous-catégories
+  // (au sein d'une catégorie ou d'une catégorie à l'autre) et les histoires
+  // (idem, et vers ou depuis une sous-catégorie). Poignée ⠿. ----
   let drag = null;       // etat du drag en cours (geometrie FIGEE au demarrage)
   let dropCible = null;  // cible calculee au dragover, appliquee au drop
   function nettoyerReperes() {
@@ -445,30 +468,41 @@ export function creerVueArbre(opts) {
     const node = e.target.closest('.bt-node[draggable="true"]');
     if (!node) { e.preventDefault(); return; }
     const chemin = node.getAttribute('data-dnd');
-    const niveau2 = chemin.indexOf('.') >= 0; // "0.3" = enfant de categorie ; "0" = categorie
+    const niveau2 = chemin.indexOf('.') >= 0; // "0.3", "0.3.1" = sous une categorie ; "0" = categorie
     const centre = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-    let cibles = [], parentBounds = null, autresCats = [];
+    let cibles = [], parentBounds = null, autresCats = [], sousCats = [];
     if (niveau2) {
       const cont = node.closest('.bt-children');
       if (cont) cibles = Array.from(cont.children).filter((c) => c.matches && c.matches('.bt-node[data-dnd]'))
         .map((el) => ({ path: el.getAttribute('data-dnd'), el, mid: centre(el) }));
-      const cat = node.closest('.bt-cat');
-      if (cat) { const r = cat.getBoundingClientRect(); parentBounds = [r.top, r.bottom]; }
-      const parentPath = chemin.split('.')[0];
+      const elParent = cont && cont.closest('.bt-node');
+      if (elParent) { const r = elParent.getBoundingClientRect(); parentBounds = [r.top, r.bottom]; }
+      const parentPath = parentDe(chemin);
       // Garde nature : une station radio (parent webradio) ne peut etre
       // deplacee QUE dans son conteneur (reorder) ; un noeud ordinaire ne peut pas
       // etre depose dans le conteneur webradio. On filtre donc les cibles `into`.
-      const parent = arbre[+parentPath];
+      const parent = resoudre(parentPath);
       const sourceRadio = !!(parent && parent.webradio);
       autresCats = sourceRadio ? [] : Array.from(host.querySelectorAll('.bt-cat[data-dnd]'))
         .filter((c) => c.getAttribute('data-dnd') !== parentPath)
         .filter((c) => { const cn = arbre[+c.getAttribute('data-dnd')]; return !(cn && cn.webradio); })
         .map((el) => { const r = el.getBoundingClientRect(); return { path: el.getAttribute('data-dnd'), el, top: r.top, bottom: r.bottom }; });
+      // Une histoire peut entrer dans une sous-categorie / serie. Les bords de la
+      // cible (un quart de ligne) restent au reordonnancement entre freres.
+      const src = resoudre(chemin);
+      if (!sourceRadio && src && !estConteneur(src)) {
+        sousCats = Array.from(host.querySelectorAll('.bt-serie[data-dnd]'))
+          .filter((c) => c.getAttribute('data-dnd') !== parentPath)
+          .map((el) => {
+            const r = el.getBoundingClientRect(), marge = el.querySelector('.bt-row').offsetHeight / 4;
+            return { path: el.getAttribute('data-dnd'), el, top: r.top + marge, bottom: r.bottom - marge };
+          });
+      }
     } else {
       cibles = Array.from(host.querySelectorAll('.bt-cat[data-dnd]'))
         .map((el) => ({ path: el.getAttribute('data-dnd'), el, mid: centre(el) }));
     }
-    drag = { path: chemin, niveau2, cibles, parentBounds, autresCats };
+    drag = { path: chemin, niveau2, cibles, parentBounds, autresCats, sousCats };
     dropCible = null;
     node.classList.add('dragging');
     e.dataTransfer.effectAllowed = 'move';
@@ -491,7 +525,10 @@ export function creerVueArbre(opts) {
         dropCible = { mode: 'cat', k: poserEspace(drag.cibles, y) };
       } else {
         const dansParent = drag.parentBounds && y >= drag.parentBounds[0] && y <= drag.parentBounds[1];
-        if (dansParent && drag.cibles.length) {
+        const sous = drag.sousCats.find((c) => y >= c.top && y <= c.bottom);
+        if (sous) {
+          e.preventDefault(); sous.el.classList.add('dropinto'); dropCible = { mode: 'into', catPath: sous.path };
+        } else if (dansParent && drag.cibles.length) {
           e.preventDefault();
           dropCible = { mode: 'reorder', k: poserEspace(drag.cibles, y) };
         } else {
@@ -513,10 +550,10 @@ export function creerVueArbre(opts) {
       e.preventDefault();
       const c = dropCible, cs = drag.cibles;
       if (c && c.mode === 'reorder') {
-        if (c.k < cs.length) { if (cs[c.k].path !== drag.path) deplacerSerie(drag.path, cs[c.k].path, false); }
-        else if (cs.length && cs[cs.length - 1].path !== drag.path) deplacerSerie(drag.path, cs[cs.length - 1].path, true);
+        if (c.k < cs.length) { if (cs[c.k].path !== drag.path) deplacerNoeud(drag.path, cs[c.k].path, false); }
+        else if (cs.length && cs[cs.length - 1].path !== drag.path) deplacerNoeud(drag.path, cs[cs.length - 1].path, true);
       } else if (c && c.mode === 'into') {
-        deposerSerieDansCategorie(drag.path, c.catPath);
+        deposerDansConteneur(drag.path, c.catPath);
       } else if (c && c.mode === 'cat') {
         if (c.k < cs.length) { if (+cs[c.k].path !== +drag.path) deplacerCategorie(+drag.path, +cs[c.k].path, false); }
         else if (cs.length && +cs[cs.length - 1].path !== +drag.path) deplacerCategorie(+drag.path, +cs[cs.length - 1].path, true);
@@ -549,30 +586,38 @@ export function creerVueArbre(opts) {
     arbre = rest;
     if (opts.onChange) opts.onChange();
   }
-  function deplacerSerie(srcPath, destPath, after) {
+  function parentDe(path) { return path.slice(0, path.lastIndexOf('.')); }
+  function indexDe(path) { return +path.slice(path.lastIndexOf('.') + 1); }
+  // deplacerNoeud : place le noeud avant / apres un FRERE (meme parent).
+  function deplacerNoeud(srcPath, destPath, after) {
     const node = resoudre(srcPath); if (!node) return;
-    const s = srcPath.split('.').map(Number);   // [categorie, serie]
-    const d = destPath.split('.').map(Number);
-    arbre[s[0]].child.splice(s[1], 1);           // retire la source
-    let di = d[1];
-    if (s[0] === d[0] && s[1] < d[1]) di -= 1;    // même catégorie, source avant cible : décale
-    arbre[d[0]].child.splice(di + (after ? 1 : 0), 0, node);
-    arbre[d[0]]._open = true;
+    const parent = resoudre(parentDe(srcPath));
+    const si = indexDe(srcPath);
+    let di = indexDe(destPath);
+    parent.child.splice(si, 1);                  // retire la source
+    if (si < di) di -= 1;                        // source avant cible : décale
+    parent.child.splice(di + (after ? 1 : 0), 0, node);
     if (opts.onChange) opts.onChange();
   }
-  function deposerSerieDansCategorie(srcPath, catPath) {
+  // deposerDansConteneur : range le noeud en fin de categorie / sous-categorie.
+  // Parents resolus AVANT le retrait, qui decale les chemins.
+  function deposerDansConteneur(srcPath, destPath) {
     const node = resoudre(srcPath); if (!node) return;
-    const s = srcPath.split('.').map(Number);
-    const dc = Number(catPath);
-    if (s[0] === dc) return;                      // déjà dans cette catégorie
-    arbre[s[0]].child.splice(s[1], 1);
-    arbre[dc].child.push(node);
-    arbre[dc]._open = true;
+    const de = resoudre(parentDe(srcPath));
+    const vers = resoudre(destPath);
+    if (!vers || de === vers) return;             // déjà dans ce conteneur
+    de.child.splice(indexDe(srcPath), 1);
+    vers.child.push(node);
+    vers._open = true;
     if (opts.onChange) opts.onChange();
   }
 
   return {
-    charger(nodes, mac) { gen++; arbre = Array.isArray(nodes) ? nodes : []; macBoite = mac || ''; imagesEchec.clear(); render(); },
+    charger(nodes, mac) {
+      gen++;
+      if (macBoite !== (mac || '')) creating = null; // autre boite : formulaire sans objet
+      arbre = Array.isArray(nodes) ? nodes : []; macBoite = mac || ''; imagesEchec.clear(); render();
+    },
     // setTailles : injecte la carte uuid -> octets (inventaire boite + ajouts) et re-rend.
     setTailles(map) { tailles = map || {}; render(); },
     // Panneau Radio : etat et action (le bouton vit hors de l'arbre).

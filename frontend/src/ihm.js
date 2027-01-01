@@ -969,12 +969,23 @@ export async function monterIHM(app) {
     } catch (_) { /* ignore */ }
     return (await ArbreBoite(mac)) || []; // sans les categories systeme
   }
-  // Categories editables (hors systeme) de l'arbre de travail.
+  // Destinations d'une histoire perso : categories editables (hors systeme et
+  // radios) de l'arbre de travail, chacune suivie de ses sous-categories / series
+  // (sous : true). Ce qui est marque "a retirer" n'est pas propose.
   async function categoriesBoite(mac) {
     const arbre = await chargerTravailBoite(mac);
     // _img : illustration locale (dataURL) d'une categorie creee/editee dans
     // l'IHM, pas encore poussee -> a utiliser avant l'image de la boite.
-    return arbre.filter((c) => Array.isArray(c.child)).map((c) => ({ uuid: c.uuid, title: c._titre || c.title, img: c._img || '' }));
+    const out = [];
+    const walk = (ns, sous) => {
+      for (const c of ns) {
+        if (!Array.isArray(c.child) || c.webradio || c._rem) continue;
+        out.push({ uuid: c.uuid, title: c._titre || c.title, img: c._img || '', sous });
+        if (!sous) walk(c.child, true);
+      }
+    };
+    walk(arbre, false);
+    return out;
   }
   function trouverSerie(arbre, serieUUID) {
     for (const cat of arbre) if (Array.isArray(cat.child)) for (const sn of cat.child) if (sn.uuid === serieUUID) return sn;
@@ -1018,7 +1029,7 @@ export async function monterIHM(app) {
       const items = cats.length ? cats.map((c) => {
         // Illustration locale (dataURL) en priorite, sinon l'image de la boite.
         const ill = c.img || ('boiteimg/' + encodeURIComponent(mac) + '/' + encodeURIComponent(c.uuid));
-        return '<button class="catpop-item" data-uuid="' + escAttr(c.uuid) + '">'
+        return '<button class="catpop-item' + (c.sous ? ' sous' : '') + '" data-uuid="' + escAttr(c.uuid) + '">'
           + '<span class="catpop-ill" style="' + escAttr('background-image:url("' + imgCat(ill) + '")') + '"></span>'
           + '<span class="catpop-nom">' + esc(c.title) + '</span></button>';
       }).join('') : '<div class="catpop-vide">' + t('ihm_add_cat_vide') + '</div>';
@@ -1111,9 +1122,9 @@ export async function monterIHM(app) {
           if (!Array.isArray(sn.child)) continue;
           const ei = sn.child.findIndex((e) => e.uuid === uuid);
           if (ei < 0) continue;
-          if (sn.child[ei]._new || sn._new || cat._new) {
+          if (sn.child[ei]._new) {
             sn.child.splice(ei, 1);                                  // ajout en attente -> retrait
-            if (sn._new && sn.child.length === 0) cat.child.splice(si, 1); // serie neuve vide
+            if (sn._new && !sn._sous && sn.child.length === 0) cat.child.splice(si, 1); // serie neuve vide
           } else {
             sn.child[ei]._rem = true;                               // sur la boite -> a supprimer
           }
@@ -1632,9 +1643,9 @@ export async function monterIHM(app) {
     if (act === 'arbre-rem') return retirerPersoArbre(h.uuid).then(chargerPerso);
     if (act === 'arbre-undo') return annulerSuppression(h.uuid).then(chargerPerso);
   }
-  // Insere l'histoire perso comme feuille audio DIRECTEMENT sous une categorie
-  // choisie (comme le catalogue demande sa categorie). Le media est deja en
-  // bibliotheque : aucun telechargement.
+  // Insere l'histoire perso comme feuille audio sous la categorie ou la
+  // sous-categorie choisie (comme le catalogue demande sa categorie). Le media
+  // est deja en bibliotheque : aucun telechargement.
   async function ajouterPersoArbre(h, anchorEl) {
     if (!h) return;
     const mac = box().mac; if (!mac) return;
@@ -1644,7 +1655,7 @@ export async function monterIHM(app) {
     if (!catUUID) return; // annule
     await assurerIllustrationPerso(h);
     const fait = await modifierTravail(mac, (a) => {
-      const cat = a.find((c) => c.uuid === catUUID);
+      const cat = a.find((c) => c.uuid === catUUID) || trouverSerie(a, catUUID);
       if (!cat) return false;
       if (!Array.isArray(cat.child)) cat.child = [];
       if (!cat.child.some((x) => x.uuid === h.uuid)) {
@@ -1654,21 +1665,24 @@ export async function monterIHM(app) {
     if (!fait) return;
     await chargerPerso();
   }
-  // Retrait d'une feuille perso (1 niveau : directement sous une categorie).
+  // Retrait d'une feuille perso (sous une categorie ou une sous-categorie).
   // _new -> retrait immediat ; deja sur la boite -> marquee _rem (a supprimer).
   async function retirerPersoArbre(uuid) {
     const mac = box().mac; if (!mac) return false;
     return modifierTravail(mac, (a) => {
       let fait = false;
-      for (let ci = 0; ci < a.length && !fait; ci++) {
-        const cat = a[ci];
-        if (!Array.isArray(cat.child)) continue;
-        const li = cat.child.findIndex((n) => n.uuid === uuid && !Array.isArray(n.child));
-        if (li < 0) continue;
-        if (cat.child[li]._new || cat._new) cat.child.splice(li, 1);
-        else cat.child[li]._rem = true;
-        fait = true;
-      }
+      const walk = (ns) => {
+        for (const n of ns) {
+          if (fait) return;
+          if (!Array.isArray(n.child)) continue;
+          const li = n.child.findIndex((x) => x.uuid === uuid && !Array.isArray(x.child));
+          if (li < 0) { walk(n.child); continue; }
+          if (n.child[li]._new) n.child.splice(li, 1);
+          else n.child[li]._rem = true;
+          fait = true;
+        }
+      };
+      walk(a);
       return fait;
     });
   }

@@ -6,13 +6,14 @@ import (
 	"github.com/louis49/merlinus/internal/playlist"
 )
 
-// UUID canoniques de test : categorie, histoires, favori.
+// UUID canoniques de test : categorie, histoires, favori, sous-categorie.
 const (
-	pCat = "a0000000-0000-4000-8000-000000000001"
-	pH1  = "a0000000-0000-4000-8000-000000000002"
-	pH2  = "a0000000-0000-4000-8000-000000000003"
-	pH3  = "a0000000-0000-4000-8000-000000000004"
-	pFav = "a0000000-0000-4000-8000-000000000005"
+	pCat  = "a0000000-0000-4000-8000-000000000001"
+	pH1   = "a0000000-0000-4000-8000-000000000002"
+	pH2   = "a0000000-0000-4000-8000-000000000003"
+	pH3   = "a0000000-0000-4000-8000-000000000004"
+	pFav  = "a0000000-0000-4000-8000-000000000005"
+	pSous = "a0000000-0000-4000-8000-000000000006"
 )
 
 // arbreReel : ce que la boite porte (categorie Cat avec H1 et H2, et la
@@ -96,5 +97,41 @@ func TestPreparerArbreGardeFous(t *testing.T) {
 	// Travail illisible.
 	if _, err := preparerArbre(arbreReel(), []byte("{pas du json")); err == nil {
 		t.Error("travail illisible accepte")
+	}
+}
+
+// Sous-categorie creee dans l'IHM : une categorie de la boite recoit un dossier
+// neuf, qui contient une histoire de la boite (glissee) et une histoire ajoutee.
+// Les deux niveaux doivent survivre au format binaire de la boite.
+func TestPreparerArbreSousCategorie(t *testing.T) {
+	travail := `[{"uuid":"` + pCat + `","title":"Cat","child":[
+		{"uuid":"` + pH1 + `","title":"H1"},
+		{"uuid":"` + pSous + `","title":"Sous","_new":true,"_sous":true,"child":[
+			{"uuid":"` + pH2 + `","title":"H2"},
+			{"uuid":"` + pH3 + `","title":"H3","_new":true}]}]}]`
+	p, err := preparerArbre(arbreReel(), []byte(travail))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.nouveaux) != 2 || p.nouveaux[0] != pSous || p.nouveaux[1] != pH3 {
+		t.Errorf("nouveaux = %v", p.nouveaux)
+	}
+	items := playlist.SerialiserArbreV2(p.publie, nil)
+	for _, it := range items {
+		if it.FileName == pSous && (it.Kind != playlist.KindFolder || it.ChildrenCount != 2) {
+			t.Errorf("sous-categorie mal encodee : %+v", it)
+		}
+	}
+	relu, err := playlist.BuildTree(items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat := trouver(relu, pCat)
+	if cat == nil || len(cat.Children) != 2 || cat.Children[1].UUID != pSous {
+		t.Fatalf("categorie relue : %+v", cat)
+	}
+	sous := cat.Children[1]
+	if len(sous.Children) != 2 || sous.Children[0].UUID != pH2 || sous.Children[1].UUID != pH3 {
+		t.Errorf("sous-categorie relue : %+v", sous)
 	}
 }
