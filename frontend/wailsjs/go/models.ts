@@ -223,6 +223,7 @@ export namespace app {
 	    ffmpeg: Outil;
 	    moteur_js: boolean;
 	    pret: boolean;
+	    egaliser: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new EtatOutils(source);
@@ -234,6 +235,7 @@ export namespace app {
 	        this.ffmpeg = this.convertValues(source["ffmpeg"], Outil);
 	        this.moteur_js = source["moteur_js"];
 	        this.pret = source["pret"];
+	        this.egaliser = source["egaliser"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

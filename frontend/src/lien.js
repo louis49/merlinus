@@ -2,7 +2,7 @@
 // yt-dlp et ffmpeg, liste les videos du lien et suit leur telechargement. Tout
 // le travail est fait par le Go (internal/app/lien.go) ; la fenetre ne lui
 // renvoie que des identifiants, jamais de chemin de programme.
-import { OutilsLien, ChoisirOutil, AnalyserLien, ImporterLiens, AnnulerImportLien } from '../wailsjs/go/app/App';
+import { OutilsLien, ChoisirOutil, AnalyserLien, ImporterLiens, AnnulerImportLien, ReglerEgaliser } from '../wailsjs/go/app/App';
 import { EventsOn, ClipboardGetText } from '../wailsjs/runtime/runtime';
 import { t, plur } from './i18n.js';
 import { esc, escAttr, icone, msgErreur } from './composants.js';
@@ -49,6 +49,8 @@ export function htmlLien() {
             <span class="lien-champ"><input type="url" id="lienUrl" placeholder="https://" autocomplete="off" spellcheck="false" aria-label="${escAttr(t('ihm_lien_url'))}">
               <button class="lien-coller" id="lienColler" type="button" hidden>${icone('clipboard-paste')}${t('ihm_lien_coller')}</button></span></label>
           <div id="lienResultat"></div>
+          <label class="lien-volume" id="lienVolume" hidden><input type="checkbox" id="lienEgaliser">
+            <span>${t('ihm_lien_egaliser')}<small>${t('ihm_lien_egaliser_aide')}</small><small>${t('ihm_lien_egaliser_duree')}</small></span></label>
           <div class="sync-prog" id="lienProg" hidden>
             <div class="sync-prog-top"><span id="lienProgLabel"></span><span id="lienProgPct"></span></div>
             <div class="sync-prog-bar"><i id="lienProgFill"></i></div>
@@ -71,6 +73,7 @@ export function creerImportLien({ q, avantImport, apresImport }) {
   // Bouton unique : "Analyser" tant qu'aucune liste ne correspond au lien saisi,
   // puis "Importer".
   const btnAction = q('#lienAction'), btnFermer = q('#lienFermer'), btnColler = q('#lienColler');
+  const egaliser = q('#lienEgaliser');
   const prog = q('#lienProg'), msgEl = q('#lienMsg');
   let outils = null;    // EtatOutils, null pendant la verification
   let occupe = '';      // '' | 'outil' | 'analyse' | 'import'
@@ -105,6 +108,7 @@ export function creerImportLien({ q, avantImport, apresImport }) {
   async function verifierOutils() {
     outils = null; render();
     try { outils = await OutilsLien(); } catch (e) { outils = { ytdlp: {}, ffmpeg: {}, moteur_js: true, pret: false }; msg(msgErreur(e), 'err'); }
+    egaliser.checked = outils.egaliser !== false;
     q('#lienOutils').open = !outils.pret; // replie une fois les deux programmes valides
     render();
   }
@@ -173,7 +177,7 @@ export function creerImportLien({ q, avantImport, apresImport }) {
     occupe = 'import'; termine = false; msg(''); majProg({ n: 1, total: uuids.length, titre: '', phase: '', pct: 0 }); render();
     if (avantImport) avantImport();
     try {
-      const b = await ImporterLiens(uuids);
+      const b = await ImporterLiens(uuids, egaliser.checked);
       const lignes = [];
       if (b.annule) lignes.push(t('ihm_lien_annule'));
       if (b.importes || !b.echecs.length) lignes.push(plur(b.importes, 'ihm_lien_bilan_un', 'ihm_lien_bilan_n'));
@@ -224,6 +228,8 @@ export function creerImportLien({ q, avantImport, apresImport }) {
     btnFermer.disabled = occupe === 'outil';
     // Videos encore cochees (echecs) : "Importer" reste l'action principale.
     btnFermer.classList.toggle('accent', termine && !occupe && !choix.size);
+    q('#lienVolume').hidden = !analyse;
+    egaliser.disabled = !!occupe;
     prog.hidden = occupe !== 'import';
     resultat.querySelectorAll('input,button').forEach((el) => { el.disabled = !!occupe; });
   }
@@ -272,6 +278,11 @@ export function creerImportLien({ q, avantImport, apresImport }) {
   modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermer(); });
   q('#lienOutilsListe').addEventListener('click', (e) => {
     const b = e.target.closest('[data-outil]'); if (b) choisirOutil(b.getAttribute('data-outil'));
+  });
+  // Choix retenu d'une fois sur l'autre ; l'import en cours suit la case, meme si
+  // l'enregistrement echoue.
+  egaliser.addEventListener('change', () => {
+    ReglerEgaliser(egaliser.checked).catch((e) => msg(msgErreur(e), 'err'));
   });
   resultat.addEventListener('change', (e) => {
     if (e.target.checked) choix.add(e.target.value); else choix.delete(e.target.value);

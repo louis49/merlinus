@@ -94,6 +94,10 @@ Dans **Mes histoires**, « Importer depuis un lien » récupère l'audio d'une v
 ou des vidéos choisies dans une playlist (200 au plus) : l'audio est converti en
 MP3 et la vignette devient l'illustration de l'histoire.
 
+La case « Égaliser le volume », cochée par défaut, donne aux histoires importées un
+volume proche de l'une à l'autre. La décocher accélère la conversion ; le choix est
+retenu pour les imports suivants.
+
 Merlinus ne fournit ni ne télécharge les programmes nécessaires. À installer,
 puis à désigner avec les boutons « Parcourir » :
 

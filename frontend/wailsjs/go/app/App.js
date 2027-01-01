@@ -102,8 +102,8 @@ export function ImporterHistoirePerso() {
   return window['go']['app']['App']['ImporterHistoirePerso']();
 }
 
-export function ImporterLiens(arg1) {
-  return window['go']['app']['App']['ImporterLiens'](arg1);
+export function ImporterLiens(arg1, arg2) {
+  return window['go']['app']['App']['ImporterLiens'](arg1, arg2);
 }
 
 export function Internet() {
@@ -160,6 +160,10 @@ export function RechercheCatalogue(arg1, arg2) {
 
 export function RegleHeure(arg1) {
   return window['go']['app']['App']['RegleHeure'](arg1);
+}
+
+export function ReglerEgaliser(arg1) {
+  return window['go']['app']['App']['ReglerEgaliser'](arg1);
 }
 
 export function RenommerHistoirePerso(arg1, arg2) {

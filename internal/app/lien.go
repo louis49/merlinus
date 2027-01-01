@@ -30,10 +30,12 @@ const (
 	outilFFmpeg = "ffmpeg"
 )
 
-// cheminsOutils : contenu de outils.json.
-type cheminsOutils struct {
-	YtDlp  string `json:"ytdlp,omitempty"`
-	FFmpeg string `json:"ffmpeg,omitempty"`
+// reglagesLien : contenu de outils.json. VolumeOrigine : ne pas egaliser le
+// volume ; absent par defaut, donc volume egalise.
+type reglagesLien struct {
+	YtDlp         string `json:"ytdlp,omitempty"`
+	FFmpeg        string `json:"ffmpeg,omitempty"`
+	VolumeOrigine bool   `json:"volume_origine,omitempty"`
 }
 
 // Outil : etat d'un programme externe, pour l'IHM.
@@ -45,12 +47,14 @@ type Outil struct {
 }
 
 // EtatOutils : programmes requis, et presence d'un moteur JavaScript (conseille
-// pour YouTube, jamais bloquant).
+// pour YouTube, jamais bloquant). Egaliser : dernier choix de l'utilisateur pour
+// le volume.
 type EtatOutils struct {
 	YtDlp    Outil `json:"ytdlp"`
 	FFmpeg   Outil `json:"ffmpeg"`
 	MoteurJS bool  `json:"moteur_js"`
 	Pret     bool  `json:"pret"`
+	Egaliser bool  `json:"egaliser"`
 }
 
 // LienVideo : une video proposee a l'import.
@@ -148,8 +152,8 @@ func (a *App) shutdown(context.Context) {
 
 // ---- outils ----
 
-func (a *App) lireOutils() cheminsOutils {
-	var c cheminsOutils
+func (a *App) lireOutils() reglagesLien {
+	var c reglagesLien
 	if d, err := store.Load(ficOutils); err == nil {
 		_ = json.Unmarshal(d, &c)
 	}
@@ -167,7 +171,7 @@ func (a *App) contexte() context.Context {
 // version).
 func (a *App) OutilsLien() EtatOutils {
 	c := a.lireOutils()
-	var e EtatOutils
+	e := EtatOutils{Egaliser: !c.VolumeOrigine}
 	var wg sync.WaitGroup
 	wg.Go(func() { e.YtDlp = a.verifierOutil(outilYtDlp, c.YtDlp) })
 	wg.Go(func() { e.FFmpeg = a.verifierOutil(outilFFmpeg, c.FFmpeg) })
@@ -242,14 +246,26 @@ func (a *App) ChoisirOutil(nom string) (Outil, error) {
 }
 
 func (a *App) enregistrerOutil(nom, chemin string) error {
+	return a.modifierOutils(func(c *reglagesLien) {
+		if nom == outilFFmpeg {
+			c.FFmpeg = chemin
+		} else {
+			c.YtDlp = chemin
+		}
+	})
+}
+
+// ReglerEgaliser retient, pour les prochains imports, s'il faut egaliser le
+// volume.
+func (a *App) ReglerEgaliser(egaliser bool) error {
+	return a.modifierOutils(func(c *reglagesLien) { c.VolumeOrigine = !egaliser })
+}
+
+func (a *App) modifierOutils(f func(*reglagesLien)) error {
 	a.muOutils.Lock()
 	defer a.muOutils.Unlock()
 	c := a.lireOutils()
-	if nom == outilFFmpeg {
-		c.FFmpeg = chemin
-	} else {
-		c.YtDlp = chemin
-	}
+	f(&c)
 	d, err := json.Marshal(c)
 	if err != nil {
 		return err
@@ -331,9 +347,9 @@ func (a *App) AnalyserLien(lien string) (LienAnalyse, error) {
 }
 
 // ImporterLiens telecharge une a une les videos choisies (uuid de la derniere
-// analyse). Un echec n'arrete pas les suivantes ; l'annulation garde ce qui est
-// deja importe.
-func (a *App) ImporterLiens(uuids []string) (BilanLien, error) {
+// analyse), en egalisant ou non leur volume. Un echec n'arrete pas les suivantes ;
+// l'annulation garde ce qui est deja importe.
+func (a *App) ImporterLiens(uuids []string, egaliser bool) (BilanLien, error) {
 	bilan := BilanLien{Echecs: []EchecLien{}}
 	o, err := a.outilsPrets()
 	if err != nil {
@@ -354,7 +370,7 @@ func (a *App) ImporterLiens(uuids []string) (BilanLien, error) {
 		}
 		p := ProgresLien{N: i + 1, Total: len(uuids), Titre: e.Titre, Phase: ytdlp.PhaseTelechargement}
 		a.emit("lien:progres", p)
-		err := a.importerVideo(ctx, o, u, e, func(phase string, pct int) {
+		err := a.importerVideo(ctx, o, u, e, egaliser, func(phase string, pct int) {
 			if phase != p.Phase || pct != p.Pct {
 				p.Phase, p.Pct = phase, pct
 				a.emit("lien:progres", p)
@@ -380,13 +396,13 @@ func (a *App) AnnulerImportLien() { a.lien.arreter() }
 // importerVideo telecharge une video dans un dossier temporaire puis la range
 // dans "Mes histoires". Une histoire deja presente garde son titre et son
 // illustration (l'utilisateur a pu les changer).
-func (a *App) importerVideo(ctx context.Context, o ytdlp.Outils, uuid string, e ytdlp.Entree, progres func(string, int)) error {
+func (a *App) importerVideo(ctx context.Context, o ytdlp.Outils, uuid string, e ytdlp.Entree, egaliser bool, progres func(string, int)) error {
 	tmp, err := os.MkdirTemp("", "merlinus-lien-*")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	r, err := ytdlp.Telecharger(ctx, o, e.URL, tmp, progres)
+	r, err := ytdlp.Telecharger(ctx, o, e.URL, tmp, egaliser, progres)
 	if err != nil {
 		return err
 	}

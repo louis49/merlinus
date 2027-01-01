@@ -208,8 +208,21 @@ func argsAnalyse(lien string) []string {
 		"--playlist-items", "1:"+strconv.Itoa(MaxEntrees), "--dump-single-json", "--", lien)
 }
 
-func argsTelechargement(o Outils, lien, dossier string) []string {
-	return append(argsCommuns(),
+// argsVolume : options ajoutees a la conversion en MP3, sur demande, pour ramener les
+// videos au meme volume (-16 LUFS, niveau courant des podcasts) ; d'origine, il
+// varie du simple au double a l'oreille. L'encodeur est impose : si la video
+// contient deja du MP3, yt-dlp le copierait, et ffmpeg refuse de filtrer une
+// copie. Frequence fixee, car loudnorm travaille en 192 kHz. Un lien direct vers
+// un fichier .mp3 n'est pas converti : il garde son volume. La conversion est
+// environ quatre fois plus longue.
+const argsVolume = "-c:a libmp3lame -af loudnorm=I=-16:TP=-1.5:LRA=11 -ar 48000"
+
+func argsTelechargement(o Outils, lien, dossier string, egaliser bool) []string {
+	args := argsCommuns()
+	if egaliser {
+		args = append(args, "--postprocessor-args", "ExtractAudio+ffmpeg_o:"+argsVolume)
+	}
+	return append(args,
 		"--no-playlist", "--match-filters", "!is_live",
 		"--extract-audio", "--audio-format", "mp3",
 		"--ffmpeg-location", filepath.Dir(o.FFmpeg),
@@ -338,9 +351,10 @@ func (j infoJSON) entree(lien string) (Entree, bool) {
 // ---- telechargement ----
 
 // Telecharger recupere l'audio d'une video en MP3 dans dossier (vide, cree par
-// l'appelant), avec sa vignette et ses informations. progres recoit la phase et
-// l'avancement (0 a 100, -1 si inconnu).
-func Telecharger(ctx context.Context, o Outils, lien, dossier string, progres func(phase string, pct int)) (Resultat, error) {
+// l'appelant), avec sa vignette et ses informations. egaliser ramene l'audio a un
+// volume commun (argsVolume). progres recoit la phase et l'avancement (0 a 100,
+// -1 si inconnu).
+func Telecharger(ctx context.Context, o Outils, lien, dossier string, egaliser bool, progres func(phase string, pct int)) (Resultat, error) {
 	ctx, fin := context.WithTimeout(ctx, delaiVideo)
 	defer fin()
 	suivi := &lignes{fn: func(l string) {
@@ -354,7 +368,7 @@ func Telecharger(ctx context.Context, o Outils, lien, dossier string, progres fu
 		}
 	}}
 	for essai := 1; ; essai++ {
-		err := executer(ctx, o.YtDlp, argsTelechargement(o, lien, dossier), suivi)
+		err := executer(ctx, o.YtDlp, argsTelechargement(o, lien, dossier, egaliser), suivi)
 		if err == nil {
 			break
 		}

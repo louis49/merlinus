@@ -140,14 +140,21 @@ func TestEstYouTube(t *testing.T) {
 // L'URL est toujours le dernier argument, juste apres "--".
 func TestArguments(t *testing.T) {
 	o := Outils{YtDlp: "yt-dlp", FFmpeg: filepath.Join("mes outils", "ffmpeg.exe")}
-	for _, args := range [][]string{argsAnalyse("https://a/b"), argsTelechargement(o, "https://a/b", "d")} {
+	for _, args := range [][]string{argsAnalyse("https://a/b"), argsTelechargement(o, "https://a/b", "d", true), argsTelechargement(o, "https://a/b", "d", false)} {
 		if n := len(args); args[n-1] != "https://a/b" || args[n-2] != "--" || args[0] != "--ignore-config" {
 			t.Errorf("arguments : %q", args)
 		}
 	}
-	args := argsTelechargement(o, "https://a/b", "d")
+	args := argsTelechargement(o, "https://a/b", "d", true)
 	if i := slices.Index(args, "--ffmpeg-location"); args[i+1] != "mes outils" {
 		t.Errorf("dossier de ffmpeg : %q", args[i+1])
+	}
+	// Volume : encodeur impose, sinon echec sur une video dont l'audio est deja en MP3.
+	if i := slices.Index(args, "--postprocessor-args"); !strings.HasPrefix(args[i+1], "ExtractAudio+ffmpeg_o:-c:a libmp3lame -af loudnorm=") {
+		t.Errorf("volume : %q", args[i+1])
+	}
+	if args := argsTelechargement(o, "https://a/b", "d", false); slices.Contains(args, "--postprocessor-args") {
+		t.Errorf("volume d'origine : %q", args)
 	}
 }
 
@@ -225,7 +232,7 @@ func TestMessageErreur(t *testing.T) {
 func TestTelecharger(t *testing.T) {
 	d := t.TempDir()
 	var suivi []string
-	r, err := Telecharger(context.Background(), faux(t, "succes"), "https://a/b", d, func(p string, pct int) {
+	r, err := Telecharger(context.Background(), faux(t, "succes"), "https://a/b", d, true, func(p string, pct int) {
 		suivi = append(suivi, fmt.Sprint(p, pct))
 	})
 	if err != nil {
@@ -237,10 +244,10 @@ func TestTelecharger(t *testing.T) {
 	if got := strings.Join(suivi, " "); got != "telechargement50 telechargement100 conversion-1" {
 		t.Errorf("progression : %s", got)
 	}
-	if _, err := Telecharger(context.Background(), faux(t, "rien"), "https://a/b", t.TempDir(), nil); !errors.Is(err, ErrSansAudio) {
+	if _, err := Telecharger(context.Background(), faux(t, "rien"), "https://a/b", t.TempDir(), true, nil); !errors.Is(err, ErrSansAudio) {
 		t.Errorf("sans fichier : %v", err)
 	}
-	if _, err := Telecharger(context.Background(), faux(t, "echec"), "https://a/b", t.TempDir(), nil); err == nil || err.Error() != "[youtube] abc: This video is unavailable" {
+	if _, err := Telecharger(context.Background(), faux(t, "echec"), "https://a/b", t.TempDir(), true, nil); err == nil || err.Error() != "[youtube] abc: This video is unavailable" {
 		t.Errorf("echec : %v", err)
 	}
 }
@@ -258,7 +265,7 @@ func TestReessai403(t *testing.T) {
 		compteur := filepath.Join(t.TempDir(), "essais")
 		t.Setenv("MERLINUS_FAUX_COMPTEUR", compteur)
 		t.Setenv("MERLINUS_FAUX_RANG", c.rang)
-		_, err := Telecharger(context.Background(), faux(t, "refus"), "https://a/b", t.TempDir(), nil)
+		_, err := Telecharger(context.Background(), faux(t, "refus"), "https://a/b", t.TempDir(), true, nil)
 		n, _ := os.ReadFile(compteur)
 		if (err == nil) != c.ok || len(n) != c.essais {
 			t.Errorf("rang %s : %d essais, %v", c.rang, len(n), err)
@@ -276,7 +283,7 @@ func TestAnnulationTueLesDescendants(t *testing.T) {
 	fini := make(chan error, 1)
 	o := faux(t, "long")
 	go func() {
-		_, err := Telecharger(ctx, o, "https://a/b", d, nil)
+		_, err := Telecharger(ctx, o, "https://a/b", d, true, nil)
 		fini <- err
 	}()
 	limite := time.Now().Add(20 * time.Second)

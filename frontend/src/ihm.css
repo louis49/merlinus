@@ -677,6 +677,10 @@
 .lien-video-titre{flex:1;min-width:0;overflow-wrap:anywhere}
 .lien-video-titre small{display:block;color:var(--muted)}
 .lien-video-duree{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+#lienModal .lien-volume{display:flex;align-items:flex-start;gap:12px;margin-top:32px;padding:0 15px;cursor:pointer;color:var(--text);font-size:14px}
+#lienModal .lien-volume[hidden]{display:none}
+.lien-volume input{width:18px;height:18px;margin:1px 3px 0 4px;flex:0 0 auto;accent-color:var(--accent)}
+.lien-volume small{display:block;margin-top:2px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 .lien-msg{white-space:pre-line;color:var(--muted);max-height:180px;overflow-y:auto}
 #lienProgTitre{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 

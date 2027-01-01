@@ -55,7 +55,7 @@ export function EtatsBoite(arg1:string):Promise<app.EtatsUUID>;
 
 export function ImporterHistoirePerso():Promise<Array<app.HistoirePerso>>;
 
-export function ImporterLiens(arg1:Array<string>):Promise<app.BilanLien>;
+export function ImporterLiens(arg1:Array<string>,arg2:boolean):Promise<app.BilanLien>;
 
 export function Internet():Promise<boolean>;
 
@@ -84,6 +84,8 @@ export function RadiosDisponibles(arg1:string):Promise<app.RadiosResult>;
 export function RechercheCatalogue(arg1:string,arg2:string):Promise<Array<itunes.Podcast>>;
 
 export function RegleHeure(arg1:string):Promise<boolean>;
+
+export function ReglerEgaliser(arg1:boolean):Promise<void>;
 
 export function RenommerHistoirePerso(arg1:string,arg2:string):Promise<void>;
 
