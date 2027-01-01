@@ -159,6 +159,8 @@
   "ihm_arbre_renommer": "Rename",
   "ihm_arbre_creer": "New category",
   "ihm_arbre_creer_ph": "Category name",
+  "ihm_arbre_creer_sous": "New subcategory",
+  "ihm_arbre_creer_sous_ph": "Subcategory name",
   "ihm_arbre_valider": "Confirm",
   "ihm_arbre_neuf": "new",
   "ihm_arbre_neuf_un": "{n} new",
